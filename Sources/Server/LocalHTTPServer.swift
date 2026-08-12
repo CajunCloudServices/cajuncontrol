@@ -12,6 +12,16 @@ final class LocalHTTPServer: @unchecked Sendable {
     var swipeHandler: (@Sendable (_ udid: String, _ fromX: Int, _ fromY: Int, _ toX: Int, _ toY: Int, _ dur: Int) async throws -> Void)?
     var typeHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Void)?
     var uiTreeHandler: (@Sendable (_ udid: String) async throws -> String)?
+    var openURLHandler: (@Sendable (_ udid: String, _ url: String) async throws -> Void)?
+    var setLocationHandler: (@Sendable (_ udid: String, _ lat: Double, _ lon: Double) async throws -> Void)?
+    var clearLocationHandler: (@Sendable (_ udid: String) async throws -> Void)?
+    var pasteboardSetHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Void)?
+    var pasteboardGetHandler: (@Sendable (_ udid: String) async throws -> String)?
+    var pushNotificationHandler: (@Sendable (_ udid: String, _ bundleId: String, _ payload: [String: Any]) async throws -> Void)?
+    var privacyHandler: (@Sendable (_ udid: String, _ action: String, _ service: String, _ bundleId: String) async throws -> Void)?
+    var setStatusBarHandler: (@Sendable (_ udid: String) async throws -> Void)?
+    var clearStatusBarHandler: (@Sendable (_ udid: String) async throws -> Void)?
+    var deviceInfoHandler: (@Sendable (_ udid: String) async -> [String: String]?)?
     var longPressHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ durationMs: Int) async throws -> Void)?
     var doubleTapHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int) async throws -> Void)?
     var pinchHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ scale: Double) async throws -> Void)?
@@ -370,6 +380,85 @@ final class LocalHTTPServer: @unchecked Sendable {
                                              timeoutMs: timeout, thresholdPercent: threshold)
             sendResponse(connection: connection, status: 200,
                         body: "{\"stable\":\(stable),\"success\":true}")
+            
+        case ("POST", "open_url", ""):
+            guard let body = body,
+                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let url = json["url"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing url\"}")
+                return
+            }
+            try? await openURLHandler?(udid, url)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "location", ""):
+            guard let body = body,
+                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let lat = json["lat"] as? Double, let lon = json["lon"] as? Double else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing lat,lon\"}")
+                return
+            }
+            try? await setLocationHandler?(udid, lat, lon)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("DELETE", "location", ""):
+            try? await clearLocationHandler?(udid)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("GET", "pasteboard", ""):
+            let text = (try? await pasteboardGetHandler?(udid)) ?? ""
+            let escaped = text.replacingOccurrences(of: "\"", with: "\\\"")
+                .replacingOccurrences(of: "\n", with: "\\n")
+            sendResponse(connection: connection, status: 200, body: "{\"text\":\"\(escaped)\"}")
+            
+        case ("POST", "pasteboard", ""):
+            guard let body = body,
+                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let text = json["text"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
+            try? await pasteboardSetHandler?(udid, text)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "push", ""):
+            guard let body = body,
+                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let bundleId = json["bundle_id"] as? String,
+                  let payload = json["payload"] as? [String: Any] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing bundle_id or payload\"}")
+                return
+            }
+            try? await pushNotificationHandler?(udid, bundleId, payload)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "privacy", ""):
+            guard let body = body,
+                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let action = json["action"], let service = json["service"],
+                  let bundleId = json["bundle_id"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing action,service,bundle_id\"}")
+                return
+            }
+            try? await privacyHandler?(udid, action, service, bundleId)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "status_bar", ""):
+            try? await setStatusBarHandler?(udid)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("DELETE", "status_bar", ""):
+            try? await clearStatusBarHandler?(udid)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("GET", "info", ""):
+            if let info = await deviceInfoHandler?(udid),
+               let data = try? JSONSerialization.data(withJSONObject: info),
+               let json = String(data: data, encoding: .utf8) {
+                sendResponse(connection: connection, status: 200, body: json)
+            } else {
+                sendResponse(connection: connection, status: 404, body: "{\"error\":\"device not found\"}")
+            }
             
         default:
             sendResponse(connection: connection, status: 404, body: "{\"error\":\"route not found\"}")

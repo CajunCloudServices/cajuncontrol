@@ -96,6 +96,46 @@ import Observation
             try await self.wdaController(for: udid).tap(x: cx, y: cy)
             return true
         }
+        server.openURLHandler = { [weak self] udid, url in
+            guard let self else { return }
+            try await self.controller.openURL(url, udid: udid)
+        }
+        server.setLocationHandler = { [weak self] udid, lat, lon in
+            guard let self else { return }
+            try await self.controller.setLocation(lat: lat, lon: lon, udid: udid)
+        }
+        server.clearLocationHandler = { [weak self] udid in
+            guard let self else { return }
+            try await self.controller.clearLocation(udid: udid)
+        }
+        server.pasteboardSetHandler = { [weak self] udid, text in
+            guard let self else { return }
+            try await self.controller.pasteboardSet(text, udid: udid)
+        }
+        server.pasteboardGetHandler = { [weak self] udid in
+            guard let self else { return "" }
+            return try await self.controller.pasteboardGet(udid: udid)
+        }
+        server.pushNotificationHandler = { [weak self] udid, bundleId, payload in
+            guard let self else { return }
+            try await self.controller.pushNotification(udid: udid, bundleId: bundleId, payload: payload)
+        }
+        server.privacyHandler = { [weak self] udid, action, service, bundleId in
+            guard let self else { return }
+            try await self.controller.privacy(action: action, service: service, bundleId: bundleId, udid: udid)
+        }
+        server.setStatusBarHandler = { [weak self] udid in
+            guard let self else { return }
+            try await self.controller.setStatusBar(udid: udid)
+        }
+        server.clearStatusBarHandler = { [weak self] udid in
+            guard let self else { return }
+            try await self.controller.clearStatusBar(udid: udid)
+        }
+        server.deviceInfoHandler = { [weak self] udid in
+            guard let self else { return nil }
+            return await self.controller.deviceInfo(udid: udid)
+        }
         try? server.start()
         serverRunning = server.isRunning
     }
