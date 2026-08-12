@@ -30,16 +30,16 @@ actor WDAController {
     // Discovers WDA port for a real device by scanning common + candidate ports.
     // Returns nil if no matching WDA found.
     static func discoverWDAPort(forDeviceOS targetOS: String) async -> Int? {
-        // Known common ports where WDA might be running
-        let candidatePorts = [8100, 8200, 63245, 63246, 63247, 63248, 60107, 60108]
-        // Also scan a range of high ports that MobAI typically uses
-        let scanRange = (63200...63260).map { Int($0) }
-        let allPorts = candidatePorts + scanRange
+        // High-priority: ports WDA is known to use (checked first, fast)
+        let priorityPorts = [8100, 8200, 9100, 9200, 63245, 63246, 63247, 63248, 60107, 60108]
+        // Broader scan: MobAI uses dynamic ports in these ranges
+        let scanRanges = Array((63200...63300)) + Array((9100...9200)) + Array((8300...8400))
+        let allPorts = priorityPorts + scanRanges.filter { !priorityPorts.contains($0) }
 
         for port in allPorts {
             guard let url = URL(string: "http://127.0.0.1:\(port)/status") else { continue }
             var req = URLRequest(url: url)
-            req.timeoutInterval = 0.3
+            req.timeoutInterval = 0.25
             if let (data, resp) = try? await URLSession.shared.data(for: req),
                (resp as? HTTPURLResponse)?.statusCode == 200,
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
