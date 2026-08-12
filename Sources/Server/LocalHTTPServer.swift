@@ -8,8 +8,10 @@ final class LocalHTTPServer: @unchecked Sendable {
     
     // Injected dependencies (set before start())
     var simulatorController: SimulatorController?
-    var touchInjector: TouchInjector?
-    var screenshotPoller: ScreenshotPoller?
+    var tapHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int) async throws -> Void)?
+    var swipeHandler: (@Sendable (_ udid: String, _ fromX: Int, _ fromY: Int, _ toX: Int, _ toY: Int, _ dur: Int) async throws -> Void)?
+    var typeHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Void)?
+    var uiTreeHandler: (@Sendable (_ udid: String) async throws -> String)?
     
     func start() throws {
         let params = NWParameters.tcp
@@ -73,7 +75,6 @@ final class LocalHTTPServer: @unchecked Sendable {
     
     private func route(method: String, path: String, body: Data?, connection: NWConnection) async {
         let ctrl = simulatorController
-        let injector = touchInjector
         
         // GET /devices
         if method == "GET" && path == "/devices" {
@@ -113,6 +114,22 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"screenshot failed\"}")
             }
             
+        case ("GET", "ui_tree", ""):
+            do {
+                let src: String
+                if let handler = uiTreeHandler {
+                    src = try await handler(udid)
+                } else {
+                    src = ""
+                }
+                let obj = ["value": src]
+                let json = try JSONSerialization.data(withJSONObject: obj)
+                sendResponse(connection: connection, status: 200, contentType: "application/json",
+                            bodyData: json)
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"ui tree failed\"}")
+            }
+            
         case ("POST", "tap", ""):
             // body: {"x": 100, "y": 200}
             guard let body = body,
@@ -121,12 +138,14 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y\"}")
                 return
             }
-            await MainActor.run {
-                guard let winFrame = injector?.simulatorWindowFrame(for: udid),
-                      let poller = screenshotPoller else { return }
-                injector?.tap(x: x, y: y, deviceSize: poller.deviceSize, windowFrame: winFrame)
+            do {
+                if let handler = tapHandler {
+                    try await handler(udid, x, y)
+                }
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"tap failed\"}")
             }
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             
         case ("POST", "swipe", ""):
             guard let body = body,
@@ -137,13 +156,14 @@ final class LocalHTTPServer: @unchecked Sendable {
                 return
             }
             let dur = json["duration_ms"] ?? 300
-            await MainActor.run {
-                guard let winFrame = injector?.simulatorWindowFrame(for: udid),
-                      let poller = screenshotPoller else { return }
-                injector?.swipe(fromX: fx, fromY: fy, toX: tx, toY: ty,
-                               deviceSize: poller.deviceSize, windowFrame: winFrame, durationMs: dur)
+            do {
+                if let handler = swipeHandler {
+                    try await handler(udid, fx, fy, tx, ty, dur)
+                }
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"swipe failed\"}")
             }
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             
         case ("POST", "type", ""):
             guard let body = body,
@@ -152,10 +172,14 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
                 return
             }
-            await MainActor.run {
-                injector?.typeText(text)
+            do {
+                if let handler = typeHandler {
+                    try await handler(udid, text)
+                }
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"type failed\"}")
             }
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             
         case ("GET", "apps", ""):
             let apps = (try? await ctrl?.listApps(udid)) ?? []

@@ -1,24 +1,43 @@
 import SwiftUI
 import Observation
-import ApplicationServices
 
 @Observable @MainActor final class AppModel {
     var controller = SimulatorController()
     @ObservationIgnored lazy var poller: ScreenshotPoller = ScreenshotPoller(controller: controller)
-    var injector = TouchInjector()
     var server = LocalHTTPServer()
     var selectedDevice: SimDevice?
     var serverRunning = false
+    // WDAController is created per device when selected
+    var wdaControllers: [String: WDAController] = [:]
+    
+    func wdaController(for udid: String) -> WDAController {
+        if let c = wdaControllers[udid] { return c }
+        let c = WDAController(udid: udid)
+        wdaControllers[udid] = c
+        return c
+    }
     
     func start() async {
         await controller.refresh()
-        if !AXIsProcessTrusted() {
-            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            AXIsProcessTrustedWithOptions(opts)
-        }
         server.simulatorController = controller
-        server.touchInjector = injector
-        server.screenshotPoller = poller
+        server.tapHandler = { [weak self] udid, x, y in
+            guard let self else { return }
+            try await self.wdaController(for: udid).tap(x: x, y: y)
+        }
+        server.swipeHandler = { [weak self] udid, fromX, fromY, toX, toY, dur in
+            guard let self else { return }
+            try await self.wdaController(for: udid).swipe(fromX: fromX, fromY: fromY,
+                                                          toX: toX, toY: toY,
+                                                          durationMs: dur)
+        }
+        server.typeHandler = { [weak self] udid, text in
+            guard let self else { return }
+            try await self.wdaController(for: udid).typeText(text)
+        }
+        server.uiTreeHandler = { [weak self] udid in
+            guard let self else { return "" }
+            return try await self.wdaController(for: udid).getUITree()
+        }
         try? server.start()
         serverRunning = server.isRunning
     }

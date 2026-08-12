@@ -2,9 +2,7 @@ import SwiftUI
 
 struct ControlPanelView: View {
     var udid: String?
-    @ObservedObject var poller: ScreenshotPoller
-    var injector: TouchInjector
-    var controller: SimulatorController
+    var appModel: AppModel
     
     @State private var tapX = "100"
     @State private var tapY = "400"
@@ -72,17 +70,20 @@ struct ControlPanelView: View {
     
     private func performTap() {
         guard let udid = udid, let x = Int(tapX), let y = Int(tapY) else { return }
-        guard let winFrame = injector.simulatorWindowFrame(for: udid) else {
-            statusMsg = "Could not find Simulator window. Is it booted?"
-            return
+        let wda = appModel.wdaController(for: udid)
+        Task {
+            do {
+                try await wda.tap(x: x, y: y)
+                statusMsg = "Tapped (\(x), \(y))"
+            } catch {
+                statusMsg = "Tap failed: \(error.localizedDescription)"
+            }
         }
-        injector.tap(x: x, y: y, deviceSize: poller.deviceSize, windowFrame: winFrame)
-        statusMsg = "Tapped (\(x), \(y))"
     }
     
     private func performSwipe(dir: SwipeDir) {
         guard let udid = udid else { return }
-        let size = poller.deviceSize
+        let size = appModel.poller.deviceSize
         let cx = Int(size.width / 2)
         let cy = Int(size.height / 2)
         let (fx, fy, tx, ty): (Int, Int, Int, Int)
@@ -92,30 +93,51 @@ struct ControlPanelView: View {
         case .left:  (fx, fy, tx, ty) = (Int(size.width * 0.7), cy, Int(size.width * 0.3), cy)
         case .right: (fx, fy, tx, ty) = (Int(size.width * 0.3), cy, Int(size.width * 0.7), cy)
         }
-        guard let winFrame = injector.simulatorWindowFrame(for: udid) else { return }
-        injector.swipe(fromX: fx, fromY: fy, toX: tx, toY: ty,
-                      deviceSize: size, windowFrame: winFrame, durationMs: 300)
-        statusMsg = "Swiped \(dir)"
+        let wda = appModel.wdaController(for: udid)
+        Task {
+            do {
+                try await wda.swipe(fromX: fx, fromY: fy, toX: tx, toY: ty, durationMs: 300)
+                statusMsg = "Swiped \(dir)"
+            } catch {
+                statusMsg = "Swipe failed: \(error.localizedDescription)"
+            }
+        }
     }
     
     private func performType() {
-        injector.typeText(typeText)
-        statusMsg = "Typed: \(typeText)"
+        guard let udid = udid else { return }
+        let wda = appModel.wdaController(for: udid)
+        Task {
+            do {
+                try await wda.typeText(typeText)
+                statusMsg = "Typed: \(typeText)"
+            } catch {
+                statusMsg = "Type failed: \(error.localizedDescription)"
+            }
+        }
     }
     
     private func performLaunch() {
         guard let udid = udid else { return }
         Task {
-            try? await controller.launchApp(udid, bundleId: bundleId)
-            statusMsg = "Launched \(bundleId)"
+            do {
+                try await appModel.controller.launchApp(udid, bundleId: bundleId)
+                statusMsg = "Launched \(bundleId)"
+            } catch {
+                statusMsg = "Launch failed: \(error.localizedDescription)"
+            }
         }
     }
     
     private func performKill() {
         guard let udid = udid else { return }
         Task {
-            try? await controller.terminateApp(udid, bundleId: bundleId)
-            statusMsg = "Killed \(bundleId)"
+            do {
+                try await appModel.controller.terminateApp(udid, bundleId: bundleId)
+                statusMsg = "Killed \(bundleId)"
+            } catch {
+                statusMsg = "Kill failed: \(error.localizedDescription)"
+            }
         }
     }
 }

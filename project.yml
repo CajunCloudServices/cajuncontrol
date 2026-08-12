@@ -25,10 +25,7 @@ targets:
         NSPrincipalClass: NSApplication
         CFBundleIconFile: ""
         LSApplicationCategoryType: public.app-category.developer-tools
-        NSAppleEventsUsageDescription: "CajunControl needs Apple Events to interact with Simulator"
-        NSAccessibilityUsageDescription: "CajunControl needs Accessibility to inject touch events into Simulator"
     entitlements:
       path: CajunControl.entitlements
       properties:
         com.apple.security.app-sandbox: false
-        com.apple.security.automation.apple-events: true

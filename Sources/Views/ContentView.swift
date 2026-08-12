@@ -44,9 +44,7 @@ struct ContentView: View {
                     
                     ControlPanelView(
                         udid: model.selectedDevice?.udid,
-                        poller: model.poller,
-                        injector: model.injector,
-                        controller: model.controller
+                        appModel: model
                     )
                 }
                 .frame(minWidth: 200, maxWidth: 280)

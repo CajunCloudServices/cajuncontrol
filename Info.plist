@@ -14,9 +14,5 @@
     <string>NSApplication</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.developer-tools</string>
-    <key>NSAppleEventsUsageDescription</key>
-    <string>CajunControl needs Apple Events to interact with iOS Simulator</string>
-    <key>NSAccessibilityUsageDescription</key>
-    <string>CajunControl needs Accessibility to inject touch events into iOS Simulator</string>
 </dict>
 </plist>
