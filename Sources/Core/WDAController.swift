@@ -40,11 +40,13 @@ actor WDAController {
             "appium:shouldWaitForQuiescence": false,
             "appium:usePrebuiltWDA": false
         ]
-        // Real device: different WDA port + code signing + allow provisioning updates
+        // Real device: custom bundle ID under user's team to allow auto-provisioning
         if !isSimulator {
             alwaysMatch["appium:wdaLocalPort"] = wdaLocalPort
             alwaysMatch["appium:xcodeOrgId"] = "X7RD6R662C"
             alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
+            // Use a custom bundle ID that Xcode can auto-provision under team X7RD6R662C
+            alwaysMatch["appium:updatedWDABundleId"] = "com.cajun.wda"
             alwaysMatch["appium:allowProvisioningUpdates"] = true
             alwaysMatch["appium:allowProvisioningDeviceRegistration"] = true
         }
