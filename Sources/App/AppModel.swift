@@ -81,14 +81,17 @@ import Observation
         }
         let ocrCtrl = OCRController()
         let simCtrl = controller
-        server.ocrHandler = { udid in
+        server.ocrHandler = { [weak self] udid in
             let data = try await simCtrl.screenshot(udid)
-            return try await ocrCtrl.recognize(imageData: data, deviceWidth: 402, deviceHeight: 874)
+            // Use actual device logical size from poller; fallback to iPhone 17 Pro default
+            let size = await self?.poller.deviceSize ?? CGSize(width: 402, height: 874)
+            return try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
         }
         server.tapTextHandler = { [weak self] udid, text in
             guard let self else { return false }
             let data = try await simCtrl.screenshot(udid)
-            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: 402, deviceHeight: 874)
+            let size = await self.poller.deviceSize
+            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
             guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return false }
             let cx = match.x + match.width / 2
             let cy = match.y + match.height / 2

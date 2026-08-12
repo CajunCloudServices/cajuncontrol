@@ -135,7 +135,9 @@ final class SimulatorController: ObservableObject {
             proc.standardInput = pipe
             proc.standardOutput = Pipe()
             proc.standardError = Pipe()
-            var resumed = false
+            // Use nonisolated(unsafe) to allow mutation across concurrent contexts safely here:
+            // terminationHandler fires after proc.run() succeeds, so catch and handler are mutually exclusive.
+            nonisolated(unsafe) var resumed = false
             proc.terminationHandler = { _ in
                 if !resumed { resumed = true; cont.resume() }
             }
