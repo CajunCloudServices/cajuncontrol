@@ -18,6 +18,8 @@ targets:
     platform: macOS
     sources:
       - Sources/
+    dependencies:
+      - sdk: Vision.framework
     info:
       path: Info.plist
       properties:

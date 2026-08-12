@@ -12,6 +12,18 @@ final class LocalHTTPServer: @unchecked Sendable {
     var swipeHandler: (@Sendable (_ udid: String, _ fromX: Int, _ fromY: Int, _ toX: Int, _ toY: Int, _ dur: Int) async throws -> Void)?
     var typeHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Void)?
     var uiTreeHandler: (@Sendable (_ udid: String) async throws -> String)?
+    var longPressHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ durationMs: Int) async throws -> Void)?
+    var doubleTapHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int) async throws -> Void)?
+    var pinchHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ scale: Double) async throws -> Void)?
+    var pressKeyHandler: (@Sendable (_ udid: String, _ key: String) async throws -> Void)?
+    var orientationHandler: (@Sendable (_ udid: String, _ orientation: String) async throws -> Void)?
+    var tapElementHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Bool)?
+    var scrollToElementHandler: (@Sendable (_ udid: String, _ text: String, _ direction: String) async throws -> (Int, Int)?)?
+    var assertExistsHandler: (@Sendable (_ udid: String, _ text: String, _ timeoutMs: Int) async throws -> (Int, Int))?
+    var assertNotExistsHandler: (@Sendable (_ udid: String, _ text: String, _ timeoutMs: Int) async throws -> Void)?
+    var findElementHandler: (@Sendable (_ udid: String, _ text: String) async throws -> (Int, Int, Int, Int)?)?
+    var ocrHandler: (@Sendable (_ udid: String) async throws -> [OCRElement])?
+    var tapTextHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Bool)?
     
     func start() throws {
         let params = NWParameters.tcp
@@ -219,6 +231,146 @@ final class LocalHTTPServer: @unchecked Sendable {
             try? await ctrl?.terminateApp(udid, bundleId: bid)
             sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             
+        case ("POST", "long_press", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let x = json["x"] as? Int, let y = json["y"] as? Int else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y\"}")
+                return
+            }
+            let dur = json["duration_ms"] as? Int ?? 1000
+            try? await longPressHandler?(udid, x, y, dur)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "double_tap", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let x = json["x"] as? Int, let y = json["y"] as? Int else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y\"}")
+                return
+            }
+            try? await doubleTapHandler?(udid, x, y)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "pinch", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let x = json["x"] as? Int, let y = json["y"] as? Int,
+                  let scale = json["scale"] as? Double else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y,scale\"}")
+                return
+            }
+            try? await pinchHandler?(udid, x, y, scale)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "press_key", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let key = json["key"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing key\"}")
+                return
+            }
+            try? await pressKeyHandler?(udid, key)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "orientation", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let orientation = json["orientation"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing orientation\"}")
+                return
+            }
+            try? await orientationHandler?(udid, orientation)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            
+        case ("POST", "tap_element", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let text = json["text"] as? String else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
+            let found = (try? await tapElementHandler?(udid, text)) ?? false
+            if found == true {
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } else {
+                sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+            }
+            
+        case ("GET", "element", ""):
+            // Query: ?text=General (parse from path since we're using GET)
+            // Actually parse text from body for simplicity
+            let text = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: String])?["text"] ?? ""
+            if let pt = try? await findElementHandler?(udid, text), let result = pt {
+                let json = "{\"found\":true,\"x\":\(result.0),\"y\":\(result.1),\"width\":\(result.2),\"height\":\(result.3)}"
+                sendResponse(connection: connection, status: 200, body: json)
+            } else {
+                sendResponse(connection: connection, status: 200, body: "{\"found\":false}")
+            }
+            
+        case ("POST", "scroll_to", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let text = json["text"] as? String else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
+            let dir = (json["direction"] as? String) ?? "down"
+            if let pt = try? await scrollToElementHandler?(udid, text, dir), let coords = pt {
+                sendResponse(connection: connection, status: 200,
+                            body: "{\"success\":true,\"x\":\(coords.0),\"y\":\(coords.1)}")
+            } else {
+                sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+            }
+            
+        case ("POST", "assert_exists", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let text = json["text"] as? String else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
+            let timeout = json["timeout_ms"] as? Int ?? 5000
+            if let pt = try? await assertExistsHandler?(udid, text, timeout) {
+                sendResponse(connection: connection, status: 200,
+                            body: "{\"success\":true,\"x\":\(pt.0),\"y\":\(pt.1)}")
+            } else {
+                sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found within timeout\"}")
+            }
+            
+        case ("POST", "assert_not_exists", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let text = json["text"] as? String else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
+            let timeout = json["timeout_ms"] as? Int ?? 3000
+            do {
+                try await assertNotExistsHandler?(udid, text, timeout)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 409, body: "{\"error\":\"element still present\"}")
+            }
+            
+        case ("POST", "ocr", ""):
+            if let elements = try? await ocrHandler?(udid),
+               let json = try? JSONEncoder().encode(elements) {
+                sendResponse(connection: connection, status: 200, contentType: "application/json", bodyData: json)
+            } else {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"ocr failed\"}")
+            }
+            
+        case ("POST", "tap_text", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let text = json["text"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
+            let found = (try? await tapTextHandler?(udid, text)) ?? false
+            sendResponse(connection: connection, status: found == true ? 200 : 404,
+                        body: found == true ? "{\"success\":true}" : "{\"error\":\"text not found on screen\"}")
+            
+        case ("POST", "wait_stable", ""):
+            // Compare screenshots until pixel diff < threshold or timeout
+            let timeout = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Int])?["timeout_ms"] ?? 5000
+            let threshold = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Double])?["threshold_percent"] ?? 2.0
+            let stable = await waitForStable(ctrl: simulatorController, udid: udid,
+                                             timeoutMs: timeout, thresholdPercent: threshold)
+            sendResponse(connection: connection, status: 200,
+                        body: "{\"stable\":\(stable),\"success\":true}")
+            
         default:
             sendResponse(connection: connection, status: 404, body: "{\"error\":\"route not found\"}")
         }
@@ -240,5 +392,37 @@ final class LocalHTTPServer: @unchecked Sendable {
         connection.send(content: responseData, completion: .contentProcessed { _ in
             connection.cancel()
         })
+    }
+    
+    private func waitForStable(ctrl: SimulatorController?, udid: String, timeoutMs: Int, thresholdPercent: Double) async -> Bool {
+        guard let ctrl else { return false }
+        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
+        var prevData: Data? = nil
+        while Date() < deadline {
+            guard let data = try? await ctrl.screenshot(udid) else { break }
+            if let prev = prevData {
+                let diff = pixelDiffPercent(prev, data)
+                if diff < thresholdPercent { return true }
+            }
+            prevData = data
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        return false
+    }
+
+    // Fast pixel diff: compare raw PNG bytes as a proxy for pixel similarity
+    // Not perfect but fast without importing Core Image
+    private func pixelDiffPercent(_ a: Data, _ b: Data) -> Double {
+        guard a.count == b.count, a.count > 0 else { return 100 }
+        var diff = 0
+        let step = max(1, a.count / 10000) // sample at most 10k bytes
+        var i = 0
+        var total = 0
+        while i < a.count {
+            diff += abs(Int(a[i]) - Int(b[i]))
+            total += 255
+            i += step
+        }
+        return Double(diff) / Double(total) * 100
     }
 }
