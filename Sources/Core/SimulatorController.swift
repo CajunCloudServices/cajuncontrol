@@ -15,7 +15,10 @@ final class SimulatorController: ObservableObject {
             let errPipe = Pipe()
             proc.standardOutput = pipe
             proc.standardError = errPipe
+            // Drain stderr asynchronously to prevent pipe deadlock on large output
+            errPipe.fileHandleForReading.readabilityHandler = { _ in }
             proc.terminationHandler = { p in
+                errPipe.fileHandleForReading.readabilityHandler = nil
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 let out = String(data: data, encoding: .utf8) ?? ""
                 cont.resume(returning: out)
@@ -61,20 +64,22 @@ final class SimulatorController: ObservableObject {
     }
     
     nonisolated func screenshot(_ udid: String) async throws -> Data {
-        // simctl io <udid> screenshot - (writes PNG to stdout)
+        // simctl io does not support stdout; write to temp file
+        let tmpURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".png")
         return try await withCheckedThrowingContinuation { cont in
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            proc.arguments = ["simctl", "io", udid, "screenshot", "-"]
-            let pipe = Pipe()
-            proc.standardOutput = pipe
+            proc.arguments = ["simctl", "io", udid, "screenshot", tmpURL.path]
+            proc.standardOutput = Pipe()
             proc.standardError = Pipe()
             proc.terminationHandler = { _ in
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                if data.isEmpty {
-                    cont.resume(throwing: CajunError.screenshotFailed)
-                } else {
+                do {
+                    let data = try Data(contentsOf: tmpURL)
+                    try? FileManager.default.removeItem(at: tmpURL)
                     cont.resume(returning: data)
+                } catch {
+                    cont.resume(throwing: CajunError.screenshotFailed)
                 }
             }
             do { try proc.run() } catch { cont.resume(throwing: error) }

@@ -17,7 +17,9 @@ final class LocalHTTPServer: @unchecked Sendable {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { return }
-        listener = try NWListener(using: params, on: nwPort)
+        // Restrict to loopback only — prevents LAN access without auth
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: nwPort)
+        listener = try NWListener(using: params)
         listener?.newConnectionHandler = { [weak self] conn in
             self?.handle(conn)
         }
@@ -54,9 +56,15 @@ final class LocalHTTPServer: @unchecked Sendable {
             return
         }
         let lines = raw.components(separatedBy: "\r\n")
-        guard let requestLine = lines.first else { return }
+        guard let requestLine = lines.first, !requestLine.isEmpty else {
+            sendResponse(connection: connection, status: 400, body: "{\"error\":\"bad request\"}")
+            return
+        }
         let parts = requestLine.split(separator: " ")
-        guard parts.count >= 2 else { return }
+        guard parts.count >= 2 else {
+            sendResponse(connection: connection, status: 400, body: "{\"error\":\"bad request\"}")
+            return
+        }
         let method = String(parts[0])
         let path = String(parts[1])
         
@@ -107,8 +115,12 @@ final class LocalHTTPServer: @unchecked Sendable {
             sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             
         case ("GET", "screenshot", ""):
+            guard let ctrl = ctrl else {
+                sendResponse(connection: connection, status: 503, body: "{\"error\":\"controller not ready\"}")
+                return
+            }
             do {
-                let imgData = try await ctrl!.screenshot(udid)
+                let imgData = try await ctrl.screenshot(udid)
                 sendResponse(connection: connection, status: 200, contentType: "image/png", bodyData: imgData)
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"screenshot failed\"}")
@@ -222,7 +234,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     private func sendResponse(connection: NWConnection, status: Int,
                               contentType: String = "application/json",
                               bodyData: Data) {
-        let header = "HTTP/1.1 \(status) OK\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"
+        let header = "HTTP/1.1 \(status) \(status == 200 ? "OK" : status == 404 ? "Not Found" : status == 400 ? "Bad Request" : status == 503 ? "Service Unavailable" : "Error")\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"
         var responseData = header.data(using: .utf8)!
         responseData.append(bodyData)
         connection.send(content: responseData, completion: .contentProcessed { _ in

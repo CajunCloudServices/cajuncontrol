@@ -3,7 +3,7 @@ import Foundation
 // Manages a WebDriverAgent (via Appium) session for a specific iOS simulator.
 // Appium/WDA must be running: appium --port 4723
 // No Accessibility permission needed. No mouse cursor movement.
-final class WDAController: @unchecked Sendable {
+actor WDAController {
     private let appiumPort = 4723
     private var sessionId: String?
     private let udid: String
@@ -23,6 +23,7 @@ final class WDAController: @unchecked Sendable {
                (resp as? HTTPURLResponse)?.statusCode == 200 {
                 return sid
             }
+            sessionId = nil  // mark as dead before creating new
         }
         // Create new session
         let body: [String: Any] = [
@@ -124,6 +125,7 @@ final class WDAController: @unchecked Sendable {
         req.timeoutInterval = 30
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
+            sessionId = nil   // forces recreation on next call
             let msg = String(data: data, encoding: .utf8) ?? "unknown error"
             throw WDAError.requestFailed(msg)
         }

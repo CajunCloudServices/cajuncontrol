@@ -53,6 +53,11 @@ import Observation
     }
     
     func selectDevice(_ device: SimDevice) {
+        // Clean up previous device's WDA session
+        if let prev = selectedDevice, prev.udid != device.udid {
+            let prevController = wdaControllers[prev.udid]
+            Task { await prevController?.deleteSession() }
+        }
         selectedDevice = device
         if device.isBooted {
             poller.startPolling(udid: device.udid)
