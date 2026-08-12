@@ -1,0 +1,34 @@
+name: CajunControl
+options:
+  bundleIdPrefix: com.cajun
+  minimumXcodeVersion: "15.0"
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  CajunControl:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/
+    info:
+      path: Info.plist
+      properties:
+        CFBundleName: CajunControl
+        NSPrincipalClass: NSApplication
+        CFBundleIconFile: ""
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSAppleEventsUsageDescription: "CajunControl needs Apple Events to interact with Simulator"
+        NSAccessibilityUsageDescription: "CajunControl needs Accessibility to inject touch events into Simulator"
+    entitlements:
+      path: CajunControl.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
+        com.apple.security.automation.apple-events: true

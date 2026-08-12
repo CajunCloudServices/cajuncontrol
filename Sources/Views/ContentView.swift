@@ -1,0 +1,59 @@
+import SwiftUI
+
+struct ContentView: View {
+    @State private var model = AppModel()
+    
+    var body: some View {
+        NavigationSplitView {
+            DeviceListView(controller: model.controller, selectedId: Binding(
+                get: { model.selectedDevice?.id },
+                set: { _ in }
+            )) { device in
+                model.selectDevice(device)
+            }
+            .frame(minWidth: 200)
+        } detail: {
+            HSplitView {
+                ScreenView(poller: model.poller)
+                    .frame(minWidth: 250)
+                
+                VStack(spacing: 0) {
+                    // Server status bar
+                    HStack {
+                        Circle()
+                            .fill(model.serverRunning ? Color.green : Color.orange)
+                            .frame(width: 8, height: 8)
+                        Text(model.serverRunning ? "API: localhost:7070" : "API server stopped")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(model.serverRunning ? "Stop" : "Start") {
+                            if model.serverRunning {
+                                model.stopServer()
+                            } else {
+                                model.startServer()
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                    }
+                    .padding(8)
+                    .background(.bar)
+                    
+                    Divider()
+                    
+                    ControlPanelView(
+                        udid: model.selectedDevice?.udid,
+                        poller: model.poller,
+                        injector: model.injector,
+                        controller: model.controller
+                    )
+                }
+                .frame(minWidth: 200, maxWidth: 280)
+            }
+        }
+        .task {
+            await model.start()
+        }
+    }
+}

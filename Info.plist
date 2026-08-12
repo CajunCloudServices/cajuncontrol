@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>CajunControl</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.cajun.CajunControl</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>CajunControl needs Apple Events to interact with iOS Simulator</string>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>CajunControl needs Accessibility to inject touch events into iOS Simulator</string>
+</dict>
+</plist>
