@@ -31,6 +31,30 @@ final class SimulatorController: ObservableObject {
         }
     }
     
+    nonisolated func runSimctlWithExitCode(_ args: [String]) async throws -> (output: String, exitCode: Int32) {
+        try await withCheckedThrowingContinuation { cont in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+            proc.arguments = ["simctl"] + args
+            let pipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = errPipe
+            errPipe.fileHandleForReading.readabilityHandler = { _ in }
+            proc.terminationHandler = { p in
+                errPipe.fileHandleForReading.readabilityHandler = nil
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let out = String(data: data, encoding: .utf8) ?? ""
+                cont.resume(returning: (out, p.terminationStatus))
+            }
+            do {
+                try proc.run()
+            } catch {
+                cont.resume(throwing: error)
+            }
+        }
+    }
+    
     func refresh() async {
         isRefreshing = true
         defer { isRefreshing = false }
@@ -48,11 +72,79 @@ final class SimulatorController: ObservableObject {
                           let state = d["state"] as? String,
                           let available = d["isAvailable"] as? Bool,
                           available else { continue }
-                    result.append(SimDevice(udid: udid, name: name, state: state, runtime: runtime))
+                    result.append(SimDevice(udid: udid, name: name, state: state, runtime: runtime, isSimulator: true))
                 }
             }
-            devices = result.sorted { $0.name < $1.name }
+            
+            // Merge real USB devices
+            let realDevices = (try? await listRealDevicesRaw()) ?? []
+            // Avoid duplicates if a device shows in both (shouldn't happen)
+            let simulatorUDIDs = Set(result.map { $0.udid })
+            for d in realDevices where !simulatorUDIDs.contains(d.udid) {
+                result.append(d)
+            }
+            
+            devices = result.sorted {
+                // Real devices first, then simulators
+                if $0.isSimulator != $1.isSimulator { return !$0.isSimulator }
+                return $0.name < $1.name
+            }
         } catch {}
+    }
+    
+    // Lists real USB-connected devices via `xcrun xctrace list devices`.
+    // Parsing is simpler than devicectl JSON: real device lines look like
+    //   "Name (OS version) (UDID)"
+    // and simulator lines contain the word "Simulator" — skip those.
+    nonisolated func listRealDevicesRaw() async throws -> [SimDevice] {
+        try await withCheckedThrowingContinuation { cont in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+            proc.arguments = ["xctrace", "list", "devices"]
+            let pipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = errPipe
+            errPipe.fileHandleForReading.readabilityHandler = { _ in }
+            proc.terminationHandler = { _ in
+                errPipe.fileHandleForReading.readabilityHandler = nil
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let output = String(data: data, encoding: .utf8) ?? ""
+                var devices: [SimDevice] = []
+                let regex = try? NSRegularExpression(
+                    pattern: #"^(.*)\s+\(([^)]+)\)\s+\(([^)]+)\)$"#
+                )
+                for rawLine in output.components(separatedBy: "\n") {
+                    let line = rawLine.trimmingCharacters(in: .whitespaces)
+                    guard !line.isEmpty,
+                          !line.contains("Simulator"),
+                          let regex else { continue }
+                    let nsLine = line as NSString
+                    guard let m = regex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else { continue }
+                    let name = nsLine.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
+                    let os = nsLine.substring(with: m.range(at: 2))
+                    let udid = nsLine.substring(with: m.range(at: 3))
+                    // Real device UDIDs are ~25 char hex strings like "00008130-000C58820232001C".
+                    // UUID-format entries (macOS host, simulators) are skipped.
+                    let isUUID = udid.split(separator: "-").map { $0.count } == [8, 4, 4, 4, 12]
+                    guard !isUUID, udid.count >= 8 else { continue }
+                    devices.append(SimDevice(
+                        udid: udid,
+                        name: name,
+                        state: "Booted",  // Real devices connected via USB are always booted
+                        runtime: "iOS " + os,
+                        isSimulator: false
+                    ))
+                }
+                cont.resume(returning: devices)
+            }
+            do { try proc.run() } catch { cont.resume(throwing: error) }
+        }
+    }
+    
+    // True if the given UDID belongs to a simulator (defaults to true when unknown)
+    func isSimulatorDevice(_ udid: String) -> Bool {
+        return devices.first { $0.udid == udid }?.isSimulator ?? true
     }
     
     nonisolated func boot(_ udid: String) async throws {
@@ -114,15 +206,17 @@ final class SimulatorController: ObservableObject {
     }
     
     nonisolated func openURL(_ url: String, udid: String) async throws {
-        _ = try await runSimctl(["openurl", udid, url])
+        let (_, code) = try await runSimctlWithExitCode(["openurl", udid, url])
+        if code != 0 { throw SimctlError.nonZeroExit(code, "openurl failed") }
     }
     
     nonisolated func setLocation(lat: Double, lon: Double, udid: String) async throws {
-        _ = try await runSimctl(["location", udid, "set", "\(lat),\(lon)"])
+        let (_, code) = try await runSimctlWithExitCode(["location", udid, "set", "\(lat),\(lon)"])
+        if code != 0 { throw SimctlError.nonZeroExit(code, "set location failed") }
     }
     
     nonisolated func clearLocation(udid: String) async throws {
-        _ = try await runSimctl(["location", udid, "clear"])
+        _ = try await runSimctlWithExitCode(["location", udid, "clear"])
     }
     
     nonisolated func pasteboardSet(_ text: String, udid: String) async throws {
@@ -164,14 +258,16 @@ final class SimulatorController: ObservableObject {
         let data = try JSONSerialization.data(withJSONObject: payload, options: .prettyPrinted)
         let tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
         try data.write(to: tmpURL)
-        defer { try? FileManager.default.removeItem(at: tmpURL) }
-        _ = try await runSimctl(["push", udid, bundleId, tmpURL.path])
+        let (_, code) = try await runSimctlWithExitCode(["push", udid, bundleId, tmpURL.path])
+        try? FileManager.default.removeItem(at: tmpURL)
+        if code != 0 { throw SimctlError.nonZeroExit(code, "push failed") }
     }
     
     nonisolated func privacy(action: String, service: String, bundleId: String, udid: String) async throws {
         // action: grant | revoke | reset
         // service: camera, microphone, photos, location, contacts, calendar, reminders, bluetooth, network, speech, notifications
-        _ = try await runSimctl(["privacy", udid, action, service, bundleId])
+        let (_, code) = try await runSimctlWithExitCode(["privacy", udid, action, service, bundleId])
+        if code != 0 { throw SimctlError.nonZeroExit(code, "privacy \(action) failed") }
     }
     
     nonisolated func setStatusBar(udid: String, time: String? = "9:41", batteryState: String? = "charged", batteryLevel: Int? = 100, wifiBars: Int? = 3) async throws {
@@ -218,4 +314,8 @@ enum CajunError: Error, Sendable {
     case screenshotFailed
     case deviceNotFound
     case noSimulatorWindow
+}
+
+enum SimctlError: Error, Sendable {
+    case nonZeroExit(Int32, String)
 }

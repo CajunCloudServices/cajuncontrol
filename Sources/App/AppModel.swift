@@ -12,12 +12,15 @@ import Observation
     
     func wdaController(for udid: String) -> WDAController {
         if let c = wdaControllers[udid] { return c }
-        let c = WDAController(udid: udid)
+        let isSimulator = controller.devices.first { $0.udid == udid }?.isSimulator ?? true
+        let c = WDAController(udid: udid, isSimulator: isSimulator)
         wdaControllers[udid] = c
         return c
     }
     
     func start() async {
+        // Auto-start Appium if not running
+        await AppiumManager.shared.ensureRunning()
         await controller.refresh()
         server.simulatorController = controller
         server.tapHandler = { [weak self] udid, x, y in
@@ -137,6 +140,22 @@ import Observation
         server.deviceInfoHandler = { [weak self] udid in
             guard let self else { return nil }
             return await self.controller.deviceInfo(udid: udid)
+        }
+        server.wdaScreenshotHandler = { [weak self] udid in
+            guard let self else { throw CajunError.screenshotFailed }
+            return try await self.wdaController(for: udid).screenshotViaWDA()
+        }
+        server.statusHandler = { [weak self] in
+            guard let self else { return [:] }
+            let deviceCount = await self.controller.devices.count
+            let bootedCount = await self.controller.devices.filter { $0.isBooted }.count
+            let sessionCount = await self.wdaControllers.count
+            return [
+                "appium_running": AppiumManager.shared.isResponding(),
+                "devices_total": deviceCount,
+                "devices_booted": bootedCount,
+                "wda_sessions": sessionCount
+            ]
         }
         try? server.start()
         serverRunning = server.isRunning

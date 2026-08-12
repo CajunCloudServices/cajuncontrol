@@ -1,15 +1,21 @@
 import Foundation
 
-// Manages a WebDriverAgent (via Appium) session for a specific iOS simulator.
+// Manages a WebDriverAgent (via Appium) session for a specific iOS simulator
+// or real USB-connected device.
 // Appium/WDA must be running: appium --port 4723
 // No Accessibility permission needed. No mouse cursor movement.
 actor WDAController {
     private let appiumPort = 4723
     private var sessionId: String?
     private let udid: String
+    private let isSimulator: Bool
+    // Real device WDA must run on a different local port (8200) than simulator
+    // WDA (8100) to avoid conflicts.
+    private var wdaLocalPort: Int { isSimulator ? 8100 : 8200 }
     
-    init(udid: String) {
+    init(udid: String, isSimulator: Bool = true) {
         self.udid = udid
+        self.isSimulator = isSimulator
     }
     
     // Creates or returns existing WDA session for this UDID
@@ -26,18 +32,20 @@ actor WDAController {
             sessionId = nil  // mark as dead before creating new
         }
         // Create new session
-        let body: [String: Any] = [
-            "capabilities": [
-                "alwaysMatch": [
-                    "platformName": "iOS",
-                    "appium:automationName": "XCUITest",
-                    "appium:udid": udid,
-                    "appium:noReset": true,
-                    "appium:shouldWaitForQuiescence": false,
-                    "appium:usePrebuiltWDA": false
-                ]
-            ]
+        var alwaysMatch: [String: Any] = [
+            "platformName": "iOS",
+            "appium:automationName": "XCUITest",
+            "appium:udid": udid,
+            "appium:noReset": true,
+            "appium:shouldWaitForQuiescence": false,
+            "appium:usePrebuiltWDA": false
         ]
+        // Real device needs explicit port to avoid conflict with simulator WDA on 8100
+        if !isSimulator {
+            alwaysMatch["appium:wdaLocalPort"] = wdaLocalPort
+        }
+        // Note: platformVersion is intentionally omitted — Appium detects it automatically
+        let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
         let url = URL(string: "http://localhost:\(appiumPort)/session")!
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -116,17 +124,19 @@ actor WDAController {
     // Pinch gesture (scale < 1 = pinch in/zoom out, scale > 1 = spread/zoom in)
     func pinch(x: Int, y: Int, scale: Double, durationMs: Int = 500) async throws {
         let sid = try await ensureSession()
-        // Two fingers moving toward or away from center
-        let offset = Int(Double(min(x, 200)) * min(scale, 2.0) * 0.3)
+        // Use a fixed 100pt base radius. scale>1 spreads fingers (zoom in), scale<1 closes them (zoom out).
+        // Clamp end radius so fingers don't go negative or off-screen.
+        let baseRadius = 100.0
+        let endRadius = max(10.0, baseRadius * scale)
         let body: [String: Any] = [
             "actions": [
                 [
                     "type": "pointer", "id": "finger1",
                     "parameters": ["pointerType": "touch"],
                     "actions": [
-                        ["type": "pointerMove", "duration": 0, "x": x - offset, "y": y],
+                        ["type": "pointerMove", "duration": 0, "x": Int(Double(x) - baseRadius), "y": y],
                         ["type": "pointerDown", "button": 0],
-                        ["type": "pointerMove", "duration": durationMs, "x": scale > 1 ? x - offset * 2 : x - offset / 2, "y": y],
+                        ["type": "pointerMove", "duration": durationMs, "x": max(0, Int(Double(x) - endRadius)), "y": y],
                         ["type": "pointerUp", "button": 0]
                     ]
                 ],
@@ -134,9 +144,9 @@ actor WDAController {
                     "type": "pointer", "id": "finger2",
                     "parameters": ["pointerType": "touch"],
                     "actions": [
-                        ["type": "pointerMove", "duration": 0, "x": x + offset, "y": y],
+                        ["type": "pointerMove", "duration": 0, "x": Int(Double(x) + baseRadius), "y": y],
                         ["type": "pointerDown", "button": 0],
-                        ["type": "pointerMove", "duration": durationMs, "x": scale > 1 ? x + offset * 2 : x + offset / 2, "y": y],
+                        ["type": "pointerMove", "duration": durationMs, "x": Int(Double(x) + endRadius), "y": y],
                         ["type": "pointerUp", "button": 0]
                     ]
                 ]
@@ -301,6 +311,20 @@ actor WDAController {
         req.httpMethod = "DELETE"
         _ = try? await URLSession.shared.data(for: req)
         sessionId = nil
+    }
+    
+    // Takes a screenshot through the active WDA session.
+    // Works for both real devices and simulators.
+    func screenshotViaWDA() async throws -> Data {
+        let sid = try await ensureSession()
+        let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/screenshot")!
+        let (data, _) = try await URLSession.shared.data(from: url)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let b64 = json["value"] as? String,
+              let pngData = Data(base64Encoded: b64) else {
+            throw WDAError.requestFailed("screenshot decode failed")
+        }
+        return pngData
     }
     
     private func postToSession(_ sid: String, path: String, body: [String: Any]) async throws {

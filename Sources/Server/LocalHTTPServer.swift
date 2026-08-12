@@ -34,6 +34,8 @@ final class LocalHTTPServer: @unchecked Sendable {
     var findElementHandler: (@Sendable (_ udid: String, _ text: String) async throws -> (Int, Int, Int, Int)?)?
     var ocrHandler: (@Sendable (_ udid: String) async throws -> [OCRElement])?
     var tapTextHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Bool)?
+    var wdaScreenshotHandler: (@Sendable (_ udid: String) async throws -> Data)?
+    var statusHandler: (@Sendable () async -> [String: Any])?
     
     func start() throws {
         let params = NWParameters.tcp
@@ -106,6 +108,18 @@ final class LocalHTTPServer: @unchecked Sendable {
     private func route(method: String, path: String, body: Data?, connection: NWConnection) async {
         let ctrl = simulatorController
         
+        // GET /status
+        if method == "GET" && path == "/status" {
+            let statusData = await statusHandler?() ?? ["appium": false, "devices": 0]
+            if let json = try? JSONSerialization.data(withJSONObject: statusData),
+               let str = String(data: json, encoding: .utf8) {
+                sendResponse(connection: connection, status: 200, body: str)
+            } else {
+                sendResponse(connection: connection, status: 200, body: "{\"status\":\"ok\"}")
+            }
+            return
+        }
+        
         // GET /devices
         if method == "GET" && path == "/devices" {
             await ctrl?.refresh()
@@ -142,7 +156,13 @@ final class LocalHTTPServer: @unchecked Sendable {
                 return
             }
             do {
-                let imgData = try await ctrl.screenshot(udid)
+                let imgData: Data
+                if await ctrl.isSimulatorDevice(udid) {
+                    imgData = try await ctrl.screenshot(udid)
+                } else {
+                    // Real device: simctl can't screenshot it — use WDA
+                    imgData = try await wdaScreenshotHandler?(udid) ?? { throw CajunError.screenshotFailed }()
+                }
                 sendResponse(connection: connection, status: 200, contentType: "image/png", bodyData: imgData)
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"screenshot failed\"}")
@@ -383,7 +403,7 @@ final class LocalHTTPServer: @unchecked Sendable {
             let stable = await waitForStable(ctrl: simulatorController, udid: udid,
                                              timeoutMs: timeout, thresholdPercent: threshold)
             sendResponse(connection: connection, status: 200,
-                        body: "{\"stable\":\(stable),\"success\":true}")
+                        body: "{\"stable\":\(stable),\"success\":true,\"note\":\"heuristic based on PNG byte comparison\"}")
             
         case ("POST", "open_url", ""):
             guard let body = body,
@@ -392,8 +412,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing url\"}")
                 return
             }
-            try? await openURLHandler?(udid, url)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await openURLHandler?(udid, url)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+            }
             
         case ("POST", "location", ""):
             guard let body = body,
@@ -402,8 +426,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing lat,lon\"}")
                 return
             }
-            try? await setLocationHandler?(udid, lat, lon)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await setLocationHandler?(udid, lat, lon)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+            }
             
         case ("DELETE", "location", ""):
             try? await clearLocationHandler?(udid)
@@ -437,8 +465,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing bundle_id or payload\"}")
                 return
             }
-            try? await pushNotificationHandler?(udid, bundleId, payload)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await pushNotificationHandler?(udid, bundleId, payload)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+            }
             
         case ("POST", "privacy", ""):
             guard let body = body,
@@ -448,8 +480,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing action,service,bundle_id\"}")
                 return
             }
-            try? await privacyHandler?(udid, action, service, bundleId)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await privacyHandler?(udid, action, service, bundleId)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+            }
             
         case ("POST", "status_bar", ""):
             let statusBody = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any])
