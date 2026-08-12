@@ -126,7 +126,8 @@ final class SimulatorController: ObservableObject {
                     let udid = nsLine.substring(with: m.range(at: 3))
                     // Real device UDIDs are ~25 char hex strings like "00008130-000C58820232001C".
                     // UUID-format entries (macOS host, simulators) are skipped.
-                    let isUUID = udid.split(separator: "-").map { $0.count } == [8, 4, 4, 4, 12]
+                    let dashParts = udid.components(separatedBy: "-").map { $0.count }
+                    let isUUID = dashParts == [8, 4, 4, 4, 12]
                     guard !isUUID, udid.count >= 8 else { continue }
                     devices.append(SimDevice(
                         udid: udid,
@@ -187,15 +188,43 @@ final class SimulatorController: ObservableObject {
     }
     
     nonisolated func listApps(_ udid: String) async throws -> [InstalledApp] {
-        let json = try await runSimctl(["listapps", udid])
-        guard let data = json.data(using: .utf8),
-              let obj = try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else {
-            return []
+        // simctl listapps outputs NeXTSTEP plist format; convert to JSON via plutil
+        return try await withCheckedThrowingContinuation { cont in
+            let simProc = Process()
+            simProc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+            simProc.arguments = ["simctl", "listapps", udid]
+            let simPipe = Pipe()
+            simProc.standardOutput = simPipe
+            simProc.standardError = Pipe()
+
+            let plutilProc = Process()
+            plutilProc.executableURL = URL(fileURLWithPath: "/usr/bin/plutil")
+            plutilProc.arguments = ["-convert", "json", "-o", "-", "-"]
+            plutilProc.standardInput = simPipe
+            let outPipe = Pipe()
+            plutilProc.standardOutput = outPipe
+            plutilProc.standardError = Pipe()
+
+            plutilProc.terminationHandler = { _ in
+                let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+                guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else {
+                    cont.resume(returning: [])
+                    return
+                }
+                let apps = obj.compactMap { (bundleId, info) -> InstalledApp? in
+                    let name = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String ?? bundleId
+                    return InstalledApp(bundleId: bundleId, name: name)
+                }.sorted { $0.name < $1.name }
+                cont.resume(returning: apps)
+            }
+            do {
+                try simProc.run()
+                try plutilProc.run()
+                simProc.waitUntilExit()
+            } catch {
+                cont.resume(throwing: error)
+            }
         }
-        return obj.compactMap { (bundleId, info) -> InstalledApp? in
-            let name = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String ?? bundleId
-            return InstalledApp(bundleId: bundleId, name: name)
-        }.sorted { $0.name < $1.name }
     }
     
     nonisolated func typeText(_ text: String, inDevice udid: String) async throws {

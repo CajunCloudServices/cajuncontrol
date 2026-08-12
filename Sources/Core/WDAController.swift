@@ -40,9 +40,13 @@ actor WDAController {
             "appium:shouldWaitForQuiescence": false,
             "appium:usePrebuiltWDA": false
         ]
-        // Real device needs explicit port to avoid conflict with simulator WDA on 8100
+        // Real device: different WDA port + code signing + allow provisioning updates
         if !isSimulator {
             alwaysMatch["appium:wdaLocalPort"] = wdaLocalPort
+            alwaysMatch["appium:xcodeOrgId"] = "X7RD6R662C"
+            alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
+            alwaysMatch["appium:allowProvisioningUpdates"] = true
+            alwaysMatch["appium:allowProvisioningDeviceRegistration"] = true
         }
         // Note: platformVersion is intentionally omitted — Appium detects it automatically
         let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
