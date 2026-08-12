@@ -12,8 +12,10 @@ import Observation
     
     func wdaController(for udid: String) -> WDAController {
         if let c = wdaControllers[udid] { return c }
-        let isSimulator = controller.devices.first { $0.udid == udid }?.isSimulator ?? true
-        let c = WDAController(udid: udid, isSimulator: isSimulator)
+        let device = controller.devices.first { $0.udid == udid }
+        let isSimulator = device?.isSimulator ?? true
+        let osVersion = device?.runtime.replacingOccurrences(of: "iOS ", with: "")  // "26.6"
+        let c = WDAController(udid: udid, isSimulator: isSimulator, deviceOSVersion: osVersion)
         wdaControllers[udid] = c
         return c
     }
@@ -85,14 +87,27 @@ import Observation
         let ocrCtrl = OCRController()
         let simCtrl = controller
         server.ocrHandler = { [weak self] udid in
-            let data = try await simCtrl.screenshot(udid)
+            guard let self else { return [] }
+            let data: Data
+            let device = await self.controller.devices.first { $0.udid == udid }
+            if device?.isSimulator == true {
+                data = try await simCtrl.screenshot(udid)
+            } else {
+                data = try await self.wdaController(for: udid).screenshotViaWDA()
+            }
             // Use actual device logical size from poller; fallback to iPhone 17 Pro default
-            let size = await self?.poller.deviceSize ?? CGSize(width: 402, height: 874)
+            let size = await self.poller.deviceSize
             return try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
         }
         server.tapTextHandler = { [weak self] udid, text in
             guard let self else { return false }
-            let data = try await simCtrl.screenshot(udid)
+            let data: Data
+            let device = await self.controller.devices.first { $0.udid == udid }
+            if device?.isSimulator == true {
+                data = try await simCtrl.screenshot(udid)
+            } else {
+                data = try await self.wdaController(for: udid).screenshotViaWDA()
+            }
             let size = await self.poller.deviceSize
             let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
             guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return false }

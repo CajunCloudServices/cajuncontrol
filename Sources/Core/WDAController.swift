@@ -1,24 +1,58 @@
 import Foundation
 
-// Manages a WebDriverAgent (via Appium) session for a specific iOS simulator
-// or real USB-connected device.
-// Appium/WDA must be running: appium --port 4723
+// Manages a WebDriverAgent session for a specific iOS simulator or real
+// USB-connected device.
+// For simulators, Appium/WDA must be running: appium --port 4723
+// For real devices, an existing WDA (e.g. MobAI's bridge) is discovered on a
+// dynamic port and Appium is bypassed entirely.
 // No Accessibility permission needed. No mouse cursor movement.
 actor WDAController {
     private let appiumPort = 4723
     private var sessionId: String?
     private let udid: String
     private let isSimulator: Bool
+    // The OS version for this device (used for port discovery on real devices)
+    private let deviceOSVersion: String?
     // Real device WDA must run on a different local port (8200) than simulator
     // WDA (8100) to avoid conflicts.
     private var wdaLocalPort: Int { isSimulator ? 8100 : 8200 }
-    
-    init(udid: String, isSimulator: Bool = true) {
+
+    // For real devices: direct WDA port (discovered dynamically, bypasses Appium)
+    private var directWDAPort: Int?
+    private var directSessionId: String?
+
+    init(udid: String, isSimulator: Bool = true, deviceOSVersion: String? = nil) {
         self.udid = udid
         self.isSimulator = isSimulator
+        self.deviceOSVersion = deviceOSVersion
     }
-    
-    // Creates or returns existing WDA session for this UDID
+
+    // Discovers WDA port for a real device by scanning common + candidate ports.
+    // Returns nil if no matching WDA found.
+    static func discoverWDAPort(forDeviceOS targetOS: String) async -> Int? {
+        // Known common ports where WDA might be running
+        let candidatePorts = [8100, 8200, 63245, 63246, 63247, 63248, 60107, 60108]
+        // Also scan a range of high ports that MobAI typically uses
+        let scanRange = (63200...63260).map { Int($0) }
+        let allPorts = candidatePorts + scanRange
+
+        for port in allPorts {
+            guard let url = URL(string: "http://127.0.0.1:\(port)/status") else { continue }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 0.3
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               (resp as? HTTPURLResponse)?.statusCode == 200,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let value = json["value"] as? [String: Any],
+               let osVersion = (value["os"] as? [String: Any])?["version"] as? String,
+               osVersion == targetOS {
+                return port
+            }
+        }
+        return nil
+    }
+
+    // Creates or returns existing WDA session for this UDID (simulator via Appium)
     func ensureSession() async throws -> String {
         if let sid = sessionId {
             // Verify session is still alive
@@ -58,7 +92,7 @@ actor WDAController {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         req.timeoutInterval = 120  // WDA can take time to build/launch
-        
+
         let (data, _) = try await URLSession.shared.data(for: req)
         guard let resp = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let value = resp["value"] as? [String: Any],
@@ -68,13 +102,65 @@ actor WDAController {
         sessionId = sid
         return sid
     }
-    
+
+    // For real devices: connect to existing WDA (e.g. MobAI's bridge) without Appium
+    private func ensureDirectSession() async throws -> (port: Int, sessionId: String) {
+        // Return cached session if still alive
+        if let port = directWDAPort, let sid = directSessionId {
+            // Quick liveness check
+            let url = URL(string: "http://127.0.0.1:\(port)/session/\(sid)")!
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 1
+            if let (data, _) = try? await URLSession.shared.data(for: req),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               json["value"] != nil {
+                return (port, sid)
+            }
+        }
+        // Discover WDA port
+        let osVersion = deviceOSVersion ?? "26.6"
+        guard let port = await WDAController.discoverWDAPort(forDeviceOS: osVersion) else {
+            throw WDAError.sessionFailed
+        }
+        // Create WDA session
+        let sessionURL = URL(string: "http://127.0.0.1:\(port)/session")!
+        var req = URLRequest(url: sessionURL)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["capabilities": ["firstMatch": [[:]]]])
+        req.timeoutInterval = 10
+        let (data, _) = try await URLSession.shared.data(for: req)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let value = json["value"] as? [String: Any],
+              let sid = value["sessionId"] as? String else {
+            throw WDAError.sessionFailed
+        }
+        directWDAPort = port
+        directSessionId = sid
+        return (port, sid)
+    }
+
+    // Returns the correct base URL + session ID for WDA HTTP calls,
+    // routing simulators through Appium and real devices straight to WDA.
+    private func wdaBaseURL() async throws -> (base: String, sid: String) {
+        if isSimulator {
+            let sid = try await ensureSession()
+            return ("http://localhost:\(appiumPort)", sid)
+        } else {
+            let direct = try await ensureDirectSession()
+            return ("http://127.0.0.1:\(direct.port)", direct.sessionId)
+        }
+    }
+
     func tap(x: Int, y: Int) async throws {
-        let sid = try await ensureSession()
-        let body: [String: Any] = [
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "actions", body: tapBody(x: x, y: y))
+    }
+
+    private func tapBody(x: Int, y: Int) -> [String: Any] {
+        return [
             "actions": [[
-                "type": "pointer",
-                "id": "finger1",
+                "type": "pointer", "id": "finger1",
                 "parameters": ["pointerType": "touch"],
                 "actions": [
                     ["type": "pointerMove", "duration": 0, "x": x, "y": y],
@@ -84,12 +170,10 @@ actor WDAController {
                 ]
             ]]
         ]
-        try await postToSession(sid, path: "actions", body: body)
     }
-    
+
     // Long press: same as tap but with longer pause
     func longPress(x: Int, y: Int, durationMs: Int = 1000) async throws {
-        let sid = try await ensureSession()
         let body: [String: Any] = [
             "actions": [[
                 "type": "pointer", "id": "finger1",
@@ -102,12 +186,12 @@ actor WDAController {
                 ]
             ]]
         ]
-        try await postToSession(sid, path: "actions", body: body)
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "actions", body: body)
     }
 
     // Double tap
     func doubleTap(x: Int, y: Int) async throws {
-        let sid = try await ensureSession()
         let body: [String: Any] = [
             "actions": [[
                 "type": "pointer", "id": "finger1",
@@ -124,12 +208,12 @@ actor WDAController {
                 ]
             ]]
         ]
-        try await postToSession(sid, path: "actions", body: body)
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "actions", body: body)
     }
 
     // Pinch gesture (scale < 1 = pinch in/zoom out, scale > 1 = spread/zoom in)
     func pinch(x: Int, y: Int, scale: Double, durationMs: Int = 500) async throws {
-        let sid = try await ensureSession()
         // Use a fixed 100pt base radius. scale>1 spreads fingers (zoom in), scale<1 closes them (zoom out).
         // Clamp end radius so fingers don't go negative or off-screen.
         let baseRadius = 100.0
@@ -158,12 +242,12 @@ actor WDAController {
                 ]
             ]
         ]
-        try await postToSession(sid, path: "actions", body: body)
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "actions", body: body)
     }
 
     // Press hardware key
     func pressKey(_ key: String) async throws {
-        let sid = try await ensureSession()
         // WDA uses pressButton for hardware buttons
         // Supported: home, volumeUp, volumeDown, power, snapshot (screenshot)
         let wdaKey: String
@@ -175,12 +259,12 @@ actor WDAController {
         default:            wdaKey = key
         }
         let body = ["name": wdaKey]
-        try await postToSession(sid, path: "wda/pressButton", body: body)
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "wda/pressButton", body: body)
     }
 
     // Set device orientation
     func setOrientation(_ orientation: String) async throws {
-        let sid = try await ensureSession()
         // WDA orientation values: PORTRAIT, LANDSCAPE, UIA_DEVICE_ORIENTATION_LANDSCAPELEFT, etc.
         let wdaOrientation: String
         switch orientation.lowercased() {
@@ -191,12 +275,13 @@ actor WDAController {
         default:                 wdaOrientation = orientation.uppercased()
         }
         let body = ["orientation": wdaOrientation]
-        try await postToSession(sid, path: "orientation", body: body)
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "orientation", body: body)
     }
 
     // Find element by text/label/accessibility_id, returns center coords or nil
     func findElement(text: String? = nil, label: String? = nil, accessibilityId: String? = nil, partialMatch: Bool = true) async throws -> (x: Int, y: Int, width: Int, height: Int)? {
-        let sid = try await ensureSession()
+        let (base, sid) = try await wdaBaseURL()
         // Use WDA /element with appropriate strategy
         let (strategy, value): (String, String)
         if let aid = accessibilityId {
@@ -208,7 +293,7 @@ actor WDAController {
             return nil
         }
         let body: [String: Any] = ["using": strategy, "value": value]
-        let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/element")!
+        let url = URL(string: "\(base)/session/\(sid)/element")!
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -220,9 +305,9 @@ actor WDAController {
               let value = json["value"] as? [String: Any],
               let elementId = value["ELEMENT"] as? String ?? (value["element-6066-11e4-a52e-4f735466cecf"] as? String)
         else { return nil }
-        
+
         // Get element rect
-        let rectUrl = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/element/\(elementId)/rect")!
+        let rectUrl = URL(string: "\(base)/session/\(sid)/element/\(elementId)/rect")!
         let (rectData, _) = try await URLSession.shared.data(from: rectUrl)
         guard let rectJson = try JSONSerialization.jsonObject(with: rectData) as? [String: Any],
               let rect = rectJson["value"] as? [String: Any],
@@ -275,9 +360,8 @@ actor WDAController {
         }
         throw WDAError.elementStillPresent(text)
     }
-    
+
     func swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int) async throws {
-        let sid = try await ensureSession()
         let body: [String: Any] = [
             "actions": [[
                 "type": "pointer",
@@ -291,25 +375,26 @@ actor WDAController {
                 ]
             ]]
         ]
-        try await postToSession(sid, path: "actions", body: body)
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "actions", body: body)
     }
-    
+
     func typeText(_ text: String) async throws {
-        let sid = try await ensureSession()
         // Find active element and type
         let body: [String: Any] = ["text": text, "value": Array(text).map(String.init)]
-        try await postToSession(sid, path: "keys", body: body)
+        let (base, sid) = try await wdaBaseURL()
+        try await postToWDA(baseURL: base, sid: sid, path: "keys", body: body)
     }
-    
+
     func getUITree() async throws -> String {
-        let sid = try await ensureSession()
-        let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/source")!
+        let (base, sid) = try await wdaBaseURL()
+        let url = URL(string: "\(base)/session/\(sid)/source")!
         let (data, _) = try await URLSession.shared.data(from: url)
         guard let resp = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let src = resp["value"] as? String else { return "" }
         return src
     }
-    
+
     func deleteSession() async {
         guard let sid = sessionId else { return }
         let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)")!
@@ -318,23 +403,38 @@ actor WDAController {
         _ = try? await URLSession.shared.data(for: req)
         sessionId = nil
     }
-    
+
     // Takes a screenshot through the active WDA session.
-    // Works for both real devices and simulators.
+    // Simulators return base64 JSON; real devices return raw PNG bytes.
     func screenshotViaWDA() async throws -> Data {
-        let sid = try await ensureSession()
-        let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/screenshot")!
-        let (data, _) = try await URLSession.shared.data(from: url)
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let b64 = json["value"] as? String,
-              let pngData = Data(base64Encoded: b64) else {
-            throw WDAError.requestFailed("screenshot decode failed")
+        if isSimulator {
+            // Simulator WDA returns base64 JSON
+            let sid = try await ensureSession()
+            let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/screenshot")!
+            let (data, _) = try await URLSession.shared.data(from: url)
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let b64 = json["value"] as? String,
+                  let pngData = Data(base64Encoded: b64) else {
+                throw WDAError.requestFailed("screenshot decode failed")
+            }
+            return pngData
+        } else {
+            // Real device WDA returns raw PNG bytes directly
+            let (port, sid) = try await ensureDirectSession()
+            let url = URL(string: "http://127.0.0.1:\(port)/session/\(sid)/screenshot")!
+            let (data, resp) = try await URLSession.shared.data(from: url)
+            // Verify it's PNG (starts with PNG magic bytes)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+                  data.count > 8,
+                  data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E else {
+                throw WDAError.requestFailed("screenshot failed or not PNG")
+            }
+            return data
         }
-        return pngData
     }
-    
-    private func postToSession(_ sid: String, path: String, body: [String: Any]) async throws {
-        let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/\(path)")!
+
+    private func postToWDA(baseURL: String, sid: String, path: String, body: [String: Any]) async throws {
+        let url = URL(string: "\(baseURL)/session/\(sid)/\(path)")!
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -342,7 +442,11 @@ actor WDAController {
         req.timeoutInterval = 30
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            sessionId = nil   // forces recreation on next call
+            if isSimulator {
+                sessionId = nil     // forces recreation on next call
+            } else {
+                directSessionId = nil  // forces re-discovery on next call
+            }
             let msg = String(data: data, encoding: .utf8) ?? "unknown error"
             throw WDAError.requestFailed(msg)
         }
