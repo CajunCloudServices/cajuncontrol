@@ -305,7 +305,7 @@ final class LocalHTTPServer: @unchecked Sendable {
             // Query: ?text=General (parse from path since we're using GET)
             // Actually parse text from body for simplicity
             let text = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: String])?["text"] ?? ""
-            if let pt = try? await findElementHandler?(udid, text), let result = pt {
+            if let result = try? await findElementHandler?(udid, text) as? (Int, Int, Int, Int) {
                 let json = "{\"found\":true,\"x\":\(result.0),\"y\":\(result.1),\"width\":\(result.2),\"height\":\(result.3)}"
                 sendResponse(connection: connection, status: 200, body: json)
             } else {
@@ -319,7 +319,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 return
             }
             let dir = (json["direction"] as? String) ?? "down"
-            if let pt = try? await scrollToElementHandler?(udid, text, dir), let coords = pt {
+            if let coords = try? await scrollToElementHandler?(udid, text, dir) as? (Int, Int) {
                 sendResponse(connection: connection, status: 200,
                             body: "{\"success\":true,\"x\":\(coords.0),\"y\":\(coords.1)}")
             } else {

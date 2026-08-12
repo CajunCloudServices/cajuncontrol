@@ -80,15 +80,14 @@ import Observation
             try await self.wdaController(for: udid).assertNotExists(text: text, timeoutMs: timeout)
         }
         let ocrCtrl = OCRController()
-        server.ocrHandler = { [weak self] udid in
-            guard let self, let ctrl = self.server.simulatorController else { return [] }
-            let data = try await ctrl.screenshot(udid)
-            // Use device size from poller or default
+        let simCtrl = controller
+        server.ocrHandler = { udid in
+            let data = try await simCtrl.screenshot(udid)
             return try await ocrCtrl.recognize(imageData: data, deviceWidth: 402, deviceHeight: 874)
         }
         server.tapTextHandler = { [weak self] udid, text in
-            guard let self, let ctrl = self.server.simulatorController else { return false }
-            let data = try await ctrl.screenshot(udid)
+            guard let self else { return false }
+            let data = try await simCtrl.screenshot(udid)
             let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: 402, deviceHeight: 874)
             guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return false }
             let cx = match.x + match.width / 2
