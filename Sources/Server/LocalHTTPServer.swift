@@ -19,7 +19,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var pasteboardGetHandler: (@Sendable (_ udid: String) async throws -> String)?
     var pushNotificationHandler: (@Sendable (_ udid: String, _ bundleId: String, _ payload: [String: Any]) async throws -> Void)?
     var privacyHandler: (@Sendable (_ udid: String, _ action: String, _ service: String, _ bundleId: String) async throws -> Void)?
-    var setStatusBarHandler: (@Sendable (_ udid: String) async throws -> Void)?
+    var setStatusBarHandler: (@Sendable (_ udid: String, _ time: String?, _ batteryState: String?, _ batteryLevel: Int?, _ wifiBars: Int?) async throws -> Void)?
     var clearStatusBarHandler: (@Sendable (_ udid: String) async throws -> Void)?
     var deviceInfoHandler: (@Sendable (_ udid: String) async -> [String: String]?)?
     var longPressHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ durationMs: Int) async throws -> Void)?
@@ -88,7 +88,7 @@ final class LocalHTTPServer: @unchecked Sendable {
             return
         }
         let method = String(parts[0])
-        let path = String(parts[1])
+        let path = String(parts[1]).components(separatedBy: "?")[0]
         
         // Extract body (after \r\n\r\n)
         var body: Data? = nil
@@ -302,9 +302,13 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
             
         case ("GET", "element", ""):
-            // Query: ?text=General (parse from path since we're using GET)
-            // Actually parse text from body for simplicity
-            let text = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: String])?["text"] ?? ""
+            // Query: ?text=General (parsed from body for simplicity)
+            guard let body, !body.isEmpty,
+                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let text = json["text"], !text.isEmpty else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
             if let result = try? await findElementHandler?(udid, text) as? (Int, Int, Int, Int) {
                 let json = "{\"found\":true,\"x\":\(result.0),\"y\":\(result.1),\"width\":\(result.2),\"height\":\(result.3)}"
                 sendResponse(connection: connection, status: 200, body: json)
@@ -407,9 +411,13 @@ final class LocalHTTPServer: @unchecked Sendable {
             
         case ("GET", "pasteboard", ""):
             let text = (try? await pasteboardGetHandler?(udid)) ?? ""
-            let escaped = text.replacingOccurrences(of: "\"", with: "\\\"")
-                .replacingOccurrences(of: "\n", with: "\\n")
-            sendResponse(connection: connection, status: 200, body: "{\"text\":\"\(escaped)\"}")
+            let payload: [String: String] = ["text": text]
+            if let data = try? JSONSerialization.data(withJSONObject: payload),
+               let json = String(data: data, encoding: .utf8) {
+                sendResponse(connection: connection, status: 200, body: json)
+            } else {
+                sendResponse(connection: connection, status: 200, body: "{\"text\":\"\"}")
+            }
             
         case ("POST", "pasteboard", ""):
             guard let body = body,
@@ -444,7 +452,12 @@ final class LocalHTTPServer: @unchecked Sendable {
             sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             
         case ("POST", "status_bar", ""):
-            try? await setStatusBarHandler?(udid)
+            let statusBody = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any])
+            let time = statusBody?["time"] as? String
+            let batteryState = statusBody?["battery_state"] as? String
+            let batteryLevel = statusBody?["battery_level"] as? Int
+            let wifiBars = statusBody?["wifi_bars"] as? Int
+            try? await setStatusBarHandler?(udid, time, batteryState, batteryLevel, wifiBars)
             sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             
         case ("DELETE", "status_bar", ""):

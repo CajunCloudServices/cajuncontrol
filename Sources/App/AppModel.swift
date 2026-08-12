@@ -123,9 +123,9 @@ import Observation
             guard let self else { return }
             try await self.controller.privacy(action: action, service: service, bundleId: bundleId, udid: udid)
         }
-        server.setStatusBarHandler = { [weak self] udid in
+        server.setStatusBarHandler = { [weak self] udid, time, batteryState, batteryLevel, wifiBars in
             guard let self else { return }
-            try await self.controller.setStatusBar(udid: udid)
+            try await self.controller.setStatusBar(udid: udid, time: time, batteryState: batteryState, batteryLevel: batteryLevel, wifiBars: wifiBars)
         }
         server.clearStatusBarHandler = { [weak self] udid in
             guard let self else { return }

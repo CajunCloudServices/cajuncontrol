@@ -187,7 +187,7 @@ actor WDAController {
             (strategy, value) = ("accessibility id", aid)
         } else if let t = text ?? label {
             (strategy, value) = (partialMatch ? "-ios predicate string" : "accessibility id",
-                                  partialMatch ? "label CONTAINS[c] '\(t)' OR name CONTAINS[c] '\(t)'" : t)
+                                  partialMatch ? "label CONTAINS[c] '\(t.replacingOccurrences(of: "'", with: "\\'"))' OR name CONTAINS[c] '\(t.replacingOccurrences(of: "'", with: "\\'"))'" : t)
         } else {
             return nil
         }

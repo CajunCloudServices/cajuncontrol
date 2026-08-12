@@ -127,7 +127,7 @@ final class SimulatorController: ObservableObject {
     
     nonisolated func pasteboardSet(_ text: String, udid: String) async throws {
         // Use pbcopy subcommand — pipe text via stdin
-        try await withCheckedThrowingContinuation { cont in
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
             proc.arguments = ["simctl", "pbcopy", udid]
@@ -135,12 +135,22 @@ final class SimulatorController: ObservableObject {
             proc.standardInput = pipe
             proc.standardOutput = Pipe()
             proc.standardError = Pipe()
-            proc.terminationHandler = { _ in cont.resume() }
+            var resumed = false
+            proc.terminationHandler = { _ in
+                if !resumed { resumed = true; cont.resume() }
+            }
             do {
                 try proc.run()
-                pipe.fileHandleForWriting.write(text.data(using: .utf8) ?? Data())
-                pipe.fileHandleForWriting.closeFile()
-            } catch { cont.resume(throwing: error) }
+                // Write asynchronously to avoid blocking on large text
+                DispatchQueue.global().async {
+                    if let data = text.data(using: .utf8) {
+                        pipe.fileHandleForWriting.write(data)
+                    }
+                    pipe.fileHandleForWriting.closeFile()
+                }
+            } catch {
+                if !resumed { resumed = true; cont.resume(throwing: error) }
+            }
         }
     }
     
