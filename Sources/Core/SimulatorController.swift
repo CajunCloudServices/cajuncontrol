@@ -147,6 +147,48 @@ final class SimulatorController: ObservableObject {
     func isSimulatorDevice(_ udid: String) -> Bool {
         return devices.first { $0.udid == udid }?.isSimulator ?? true
     }
+
+    // For real devices: grab one JPEG frame from an MJPEG stream (e.g. MobAI's bridge)
+    // Scans common ports for a multipart MJPEG stream and returns the first frame.
+    nonisolated func screenshotFromMJPEGStream() async throws -> Data {
+        let candidatePorts = [56362, 56363, 56360, 56361, 57362, 57363]
+        let scanRange = Array(56300...56500) + Array(57300...57400)
+        let allPorts = candidatePorts + scanRange.filter { !candidatePorts.contains($0) }
+
+        for port in allPorts {
+            guard let url = URL(string: "http://127.0.0.1:\(port)") else { continue }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 0.5
+            req.setValue("", forHTTPHeaderField: "Accept")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  (resp as? HTTPURLResponse)?.statusCode == 200,
+                  data.count > 100 else { continue }
+
+            // Check for MJPEG multipart boundary or raw JPEG
+            let prefix = data.prefix(50)
+            let isJPEG = prefix.starts(with: [0xFF, 0xD8, 0xFF])
+            let isMJPEG = String(data: prefix, encoding: .ascii)?.contains("Boundary") == true
+                       || String(data: prefix, encoding: .ascii)?.contains("boundary") == true
+
+            if isJPEG {
+                return data
+            } else if isMJPEG || String(data: prefix, encoding: .ascii)?.contains("--") == true {
+                // Parse multipart: find first JPEG frame
+                if let jpegStart = findJPEGStart(in: data) {
+                    let endMarker = Data([0xFF, 0xD9])
+                    if let range = data.range(of: endMarker, in: jpegStart..<data.endIndex) {
+                        return data[jpegStart..<range.upperBound]
+                    }
+                }
+            }
+        }
+        throw CajunError.screenshotFailed
+    }
+
+    private nonisolated func findJPEGStart(in data: Data) -> Data.Index? {
+        let jpegMagic = Data([0xFF, 0xD8, 0xFF])
+        return data.range(of: jpegMagic)?.lowerBound
+    }
     
     nonisolated func boot(_ udid: String) async throws {
         _ = try await runSimctl(["boot", udid])

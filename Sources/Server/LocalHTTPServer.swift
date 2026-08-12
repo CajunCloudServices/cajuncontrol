@@ -160,8 +160,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 if await ctrl.isSimulatorDevice(udid) {
                     imgData = try await ctrl.screenshot(udid)
                 } else {
-                    // Real device: simctl can't screenshot it — use WDA
-                    imgData = try await wdaScreenshotHandler?(udid) ?? { throw CajunError.screenshotFailed }()
+                    // Real device: try WDA first, fall back to MJPEG stream (e.g. MobAI bridge)
+                    if let wdaShot = try? await wdaScreenshotHandler?(udid) {
+                        imgData = wdaShot
+                    } else {
+                        imgData = try await ctrl.screenshotFromMJPEGStream()
+                    }
                 }
                 sendResponse(connection: connection, status: 200, contentType: "image/png", bodyData: imgData)
             } catch {
