@@ -1,50 +1,77 @@
 #!/bin/bash
-# CajunControl CLI — thin wrapper around the HTTP API
+# CajunControl CLI — trivial device control for agents
+# Usage: cajunctl <cmd> [args]
+# Set CAJUN_DEVICE=<udid> to target specific device (default: first booted)
 BASE="http://localhost:7070"
 DEVICE="${CAJUN_DEVICE:-booted}"
 
 if [ "$DEVICE" = "booted" ]; then
-  DEVICE=$(curl -s "$BASE/devices" | python3 -c "import json,sys; devs=json.load(sys.stdin); print(next((d['udid'] for d in devs if d['state']=='Booted'), ''))" 2>/dev/null)
+  DEVICE=$(curl -s "$BASE/devices" | python3 -c "
+import json,sys
+devs=json.load(sys.stdin)
+# prefer simulator if one is booted, else take first booted device
+sim = next((d['udid'] for d in devs if d['state']=='Booted' and d.get('isSimulator',True)), None)
+real = next((d['udid'] for d in devs if d['state']=='Booted' and not d.get('isSimulator',True)), None)
+print(sim or real or '')
+" 2>/dev/null)
 fi
 
-# JSON-safe string: shell variable → JSON string literal (handles quotes, backslashes)
+# JSON-safe string encoding
 json_str() { printf '%s' "$1" | python3 -c "import sys,json; print(json.dumps(sys.stdin.read()), end='')"; }
 
 CMD="$1"; shift
 case "$CMD" in
-  screenshot)    curl -s "$BASE/devices/$DEVICE/screenshot" -o "${1:-/tmp/screenshot.png}" ;;
+  # Core
+  screenshot)    curl -s "$BASE/devices/$DEVICE/screenshot" -o "${1:-/tmp/cajun_screenshot.png}" && echo "/tmp/cajun_screenshot.png" ;;
   tap)           curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
   tap_element)   curl -s -X POST "$BASE/devices/$DEVICE/tap_element" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   tap_text)      curl -s -X POST "$BASE/devices/$DEVICE/tap_text" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  type)          curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   swipe)         curl -s -X POST "$BASE/devices/$DEVICE/swipe" -H 'Content-Type: application/json' -d "{\"from_x\":$1,\"from_y\":$2,\"to_x\":$3,\"to_y\":$4,\"duration_ms\":${5:-300}}" ;;
+  scroll)        curl -s -X POST "$BASE/devices/$DEVICE/scroll" -H 'Content-Type: application/json' -d "{\"direction\":$(json_str "${1:-down}")}" ;;
   long_press)    curl -s -X POST "$BASE/devices/$DEVICE/long_press" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"duration_ms\":${3:-1000}}" ;;
   double_tap)    curl -s -X POST "$BASE/devices/$DEVICE/double_tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
-  type)          curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  pinch)         curl -s -X POST "$BASE/devices/$DEVICE/pinch" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"scale\":$3}" ;;
+  # Navigation
   home)          curl -s -X POST "$BASE/devices/$DEVICE/home" -H 'Content-Type: application/json' -d '{}' ;;
+  open_url)      curl -s -X POST "$BASE/devices/$DEVICE/open_url" -H 'Content-Type: application/json' -d "{\"url\":$(json_str "$1")}" ;;
+  # App control
   launch)        curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
   kill)          curl -s -X POST "$BASE/devices/$DEVICE/app/kill" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
-  ocr)           curl -s -X POST "$BASE/devices/$DEVICE/ocr" ;;
-  ui_tree)       curl -s "$BASE/devices/$DEVICE/ui_tree" | python3 -c "import json,sys; print(json.load(sys.stdin).get('value',''))" ;;
-  open_url)      curl -s -X POST "$BASE/devices/$DEVICE/open_url" -H 'Content-Type: application/json' -d "{\"url\":$(json_str "$1")}" ;;
-  location)      curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
-  pasteboard)    curl -s -X POST "$BASE/devices/$DEVICE/pasteboard" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
-  screen_size)   curl -s "$BASE/devices/$DEVICE/screen_size" ;;
-  scroll)        curl -s -X POST "$BASE/devices/$DEVICE/scroll" -H 'Content-Type: application/json' -d "{\"direction\":$(json_str "$1")}" ;;
+  # Assertions / waiting (useful for agents to gate on UI state)
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
+  assert_gone)   curl -s -X POST "$BASE/devices/$DEVICE/assert_not_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-3000}}" ;;
   wait_stable)   curl -s -X POST "$BASE/devices/$DEVICE/wait_stable" -H 'Content-Type: application/json' -d '{"timeout_ms":5000}' ;;
+  scroll_to)     curl -s -X POST "$BASE/devices/$DEVICE/scroll_to" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"direction\":\"${2:-down}\"}" ;;
+  # Reading state
+  ui_tree)       curl -s "$BASE/devices/$DEVICE/ui_tree" | python3 -c "import json,sys; print(json.load(sys.stdin).get('value',''))" ;;
+  ocr)           curl -s -X POST "$BASE/devices/$DEVICE/ocr" | python3 -c "import json,sys; [print(e['text'],e['x'],e['y']) for e in json.load(sys.stdin)]" ;;
+  find)          curl -s "$BASE/devices/$DEVICE/element" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  screen_size)   curl -s "$BASE/devices/$DEVICE/screen_size" ;;
   battery)       curl -s "$BASE/devices/$DEVICE/battery" ;;
+  # Device state
+  location)      curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
+  pasteboard)    if [ -n "$1" ]; then curl -s -X POST "$BASE/devices/$DEVICE/pasteboard" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}"; else curl -s "$BASE/devices/$DEVICE/pasteboard"; fi ;;
+  status_bar)    curl -s -X POST "$BASE/devices/$DEVICE/status_bar" -H 'Content-Type: application/json' -d '{"time":"9:41","battery_state":"charged","battery_level":100}' ;;
+  push)          curl -s -X POST "$BASE/devices/$DEVICE/push" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1"),\"payload\":{\"aps\":{\"alert\":{\"title\":\"Test\",\"body\":$(json_str "${2:-notification}")}}}}" ;;
+  # Info
+  devices)       curl -s "$BASE/devices" | python3 -c "import json,sys; [print(('[R]' if not d.get('isSimulator',True) else '[S]'), d['name'], d['state'], d['udid']) for d in json.load(sys.stdin)]" ;;
   status)        curl -s "$BASE/status" ;;
   version)       curl -s "$BASE/version" ;;
-  devices)       curl -s "$BASE/devices" | python3 -c "import json,sys; [print(('[REAL]' if not d.get('isSimulator',True) else '[SIM ]'), d['name'], d['state'], d['udid']) for d in json.load(sys.stdin)]" ;;
+  device)        curl -s "$BASE/devices/$DEVICE/info" ;;
   *)
-    echo "cajunctl <cmd> [args] — CajunControl CLI"
-    echo "Set CAJUN_DEVICE=<udid> to target specific device (default: first booted)"
+    echo "cajunctl <cmd> [args]  — CajunControl device automation"
+    echo "CAJUN_DEVICE=<udid> to pick a specific device (default: first booted simulator)"
     echo ""
-    echo "Commands: screenshot [file] | tap x y | tap_element text | tap_text text"
-    echo "          swipe fx fy tx ty [ms] | long_press x y [ms] | double_tap x y"
-    echo "          type text | home | launch bundle_id | kill bundle_id"
-    echo "          ocr | ui_tree | open_url url | location lat lon | pasteboard text"
-    echo "          assert_exists text [ms] | wait_stable | battery | screen_size | status | version | devices"
-    echo "          scroll up|down|left|right"
+    echo "Capture:   screenshot [file]  |  ocr  |  ui_tree  |  find <text>"
+    echo "Touch:     tap x y  |  tap_element text  |  tap_text text (OCR-based)"
+    echo "           swipe fx fy tx ty [ms]  |  scroll up|down|left|right"
+    echo "           long_press x y [ms]  |  double_tap x y  |  pinch x y scale"
+    echo "Navigate:  home  |  open_url url  |  launch bundle_id  |  kill bundle_id"
+    echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
+    echo "           wait_stable  |  scroll_to text [direction]"
+    echo "Device:    location lat lon  |  pasteboard [text]  |  status_bar"
+    echo "           push bundle_id [message]  |  battery  |  screen_size"
+    echo "Info:      devices  |  status  |  version  |  device"
     exit 1 ;;
 esac
