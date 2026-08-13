@@ -24,35 +24,38 @@ final class OCRController: Sendable {
         let scaleX = Double(deviceWidth) / Double(pixelW)
         let scaleY = Double(deviceHeight) / Double(pixelH)
         
+        // Use a flag to prevent double-resume: completion handler and catch block are mutually
+        // exclusive ONLY if perform() doesn't throw after the handler fires, which Vision guarantees.
+        // But guard explicitly to be safe.
         return try await withCheckedThrowingContinuation { cont in
+            nonisolated(unsafe) var resumed = false
             let request = VNRecognizeTextRequest { req, err in
+                guard !resumed else { return }
+                resumed = true
                 if let err = err { cont.resume(throwing: err); return }
                 let observations = req.results as? [VNRecognizedTextObservation] ?? []
                 var elements: [OCRElement] = []
                 for obs in observations {
                     guard let candidate = obs.topCandidates(1).first else { continue }
-                    // VNRecognizedTextObservation bbox is in normalized coords (0-1), bottom-left origin
                     let bbox = obs.boundingBox
-                    // Convert to top-left origin, then to device logical coords
                     let x = Int(bbox.minX * Double(pixelW) * scaleX)
                     let y = Int((1 - bbox.maxY) * Double(pixelH) * scaleY)
                     let w = Int(bbox.width * Double(pixelW) * scaleX)
                     let h = Int(bbox.height * Double(pixelH) * scaleY)
-                    elements.append(OCRElement(
-                        text: candidate.string,
-                        x: x, y: y,
-                        width: w, height: h,
-                        confidence: candidate.confidence
-                    ))
+                    // Skip NaN/Inf confidence which would break JSONEncoder
+                    let confidence = candidate.confidence.isFinite ? candidate.confidence : 0
+                    elements.append(OCRElement(text: candidate.string, x: x, y: y,
+                                               width: w, height: h, confidence: confidence))
                 }
                 cont.resume(returning: elements)
             }
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
-            
             let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
             do { try handler.perform([request]) }
-            catch { cont.resume(throwing: error) }
+            catch {
+                if !resumed { resumed = true; cont.resume(throwing: error) }
+            }
         }
     }
 }

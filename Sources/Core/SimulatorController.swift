@@ -106,8 +106,17 @@ final class SimulatorController: ObservableObject {
             proc.standardOutput = pipe
             proc.standardError = errPipe
             errPipe.fileHandleForReading.readabilityHandler = { _ in }
+            // Kill xctrace after 5s — it can hang indefinitely if usbmuxd is wedged
+            nonisolated(unsafe) var timedOut = false
+            // Kill xctrace after 5s via a simple delayed dispatch — capture proc directly
+            let procRef = proc
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                timedOut = true
+                procRef.terminate()
+            }
             proc.terminationHandler = { _ in
                 errPipe.fileHandleForReading.readabilityHandler = nil
+                if timedOut { cont.resume(returning: []); return }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 let output = String(data: data, encoding: .utf8) ?? ""
                 var devices: [SimDevice] = []
@@ -272,13 +281,6 @@ final class SimulatorController: ObservableObject {
         }
     }
     
-    nonisolated func typeText(_ text: String, inDevice udid: String) async throws {
-        // Strategy: write text to simulator pasteboard, then inject Cmd+V
-        // Step 1: set the simulator's pasteboard content
-        _ = try await runSimctl(["pbpaste", udid, "set", text])  
-        // Step 2: inject Cmd+V via CGEvent (done by TouchInjector)
-    }
-    
     nonisolated func openURL(_ url: String, udid: String) async throws {
         let (_, code) = try await runSimctlWithExitCode(["openurl", udid, url])
         if code != 0 { throw SimctlError.nonZeroExit(code, "openurl failed") }
@@ -314,9 +316,10 @@ final class SimulatorController: ObservableObject {
                 // Write asynchronously to avoid blocking on large text
                 DispatchQueue.global().async {
                     if let data = text.data(using: .utf8) {
-                        pipe.fileHandleForWriting.write(data)
+                        // write() can raise EPIPE if simctl exits before reading; ignore it
+                        try? pipe.fileHandleForWriting.write(contentsOf: data)
                     }
-                    pipe.fileHandleForWriting.closeFile()
+                    try? pipe.fileHandleForWriting.close()
                 }
             } catch {
                 if !resumed { resumed = true; cont.resume(throwing: error) }

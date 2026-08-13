@@ -41,6 +41,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var launchAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
     var terminateAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
     var waitStableScreenshotProvider: (@Sendable (_ udid: String) async throws -> Data)?
+    var listRealDeviceAppsHandler: (@Sendable (_ udid: String) async throws -> [InstalledApp])?
     
     func start() throws {
         let params = NWParameters.tcp
@@ -251,10 +252,20 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
             
         case ("GET", "apps", ""):
-            let apps = (try? await ctrl?.listApps(udid)) ?? []
-            let json = try? JSONEncoder().encode(apps)
-            sendResponse(connection: connection, status: 200, contentType: "application/json",
-                        bodyData: json ?? Data())
+            // For simulators use simctl listapps; for real devices use WDA app list
+            let isSimulator = await ctrl?.isSimulatorDevice(udid) ?? true
+            if isSimulator {
+                let apps = (try? await ctrl?.listApps(udid)) ?? []
+                let json = try? JSONEncoder().encode(apps)
+                sendResponse(connection: connection, status: 200, contentType: "application/json",
+                            bodyData: json ?? Data())
+            } else if let wdaApps = try? await listRealDeviceAppsHandler?(udid) {
+                let json = try? JSONEncoder().encode(wdaApps)
+                sendResponse(connection: connection, status: 200, contentType: "application/json",
+                            bodyData: json ?? Data())
+            } else {
+                sendResponse(connection: connection, status: 501, body: "{\"error\":\"app listing not supported on real devices — use Xcode or ideviceinstaller\"}")
+            }
             
         case ("POST", "app", "launch"):
             guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
