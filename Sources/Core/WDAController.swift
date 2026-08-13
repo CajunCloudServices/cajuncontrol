@@ -183,8 +183,7 @@ actor WDAController {
 
     // Press hardware key
     func pressKey(_ key: String) async throws {
-        // WDA uses pressButton for hardware buttons
-        // Supported: home, volumeUp, volumeDown, power, snapshot (screenshot)
+        // Appium 3.x doesn't proxy wda/pressButton — use mobile: pressButton via execute/sync
         let wdaKey: String
         switch key.lowercased() {
         case "home":        wdaKey = "home"
@@ -193,9 +192,9 @@ actor WDAController {
         case "power", "lock": wdaKey = "power"
         default:            wdaKey = key
         }
-        let body = ["name": wdaKey]
+        let body: [String: Any] = ["script": "mobile: pressButton", "args": [["name": wdaKey]]]
         let (base, sid) = try await wdaBaseURL()
-        try await postToWDA(baseURL: base, sid: sid, path: "wda/pressButton", body: body)
+        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
     }
 
     // Set device orientation
@@ -340,7 +339,7 @@ actor WDAController {
     func pressHomeButton() async throws {
         let (base, sid) = try await wdaBaseURL()
         // pressButton is the correct WDA path for hardware buttons
-        try await postToWDA(baseURL: base, sid: sid, path: "wda/pressButton", body: ["name": "home"])
+        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: ["script": "mobile: pressButton", "args": [["name": "home"]]])
     }
 
     // Dismiss the software keyboard
