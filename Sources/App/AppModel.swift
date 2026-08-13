@@ -221,8 +221,9 @@ import Observation
         }
         server.wdaStatusHandler = { [weak self] udid in
             guard let self else { return ["ready": false, "udid": udid] }
-            let hasSession = await self.wdaControllers[udid] != nil
-            return ["ready": hasSession, "udid": udid]
+            // Check both that a controller exists AND has a cached session ID
+            let hasLiveSession = await self.wdaControllers[udid]?.hasSessionId ?? false
+            return ["ready": hasLiveSession, "udid": udid]
         }
         try? server.start()
         serverRunning = server.isRunning

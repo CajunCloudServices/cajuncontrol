@@ -7,6 +7,8 @@ import Foundation
 actor WDAController {
     private let appiumPort = 4723
     private var sessionId: String?
+    // Public read-only: true only if a session ID is cached (may still be alive or dead)
+    var hasSessionId: Bool { sessionId != nil }
     private var lastLivenessCheck: Date?
     private let livenessCheckInterval: TimeInterval = 5.0
     private let udid: String
@@ -59,8 +61,7 @@ actor WDAController {
             // Use a custom bundle ID that Xcode can auto-provision under team X7RD6R662C
             alwaysMatch["appium:updatedWDABundleId"] = "com.cajun.wdarunner"
             alwaysMatch["appium:usePrebuiltWDA"] = true
-            alwaysMatch["appium:allowProvisioningUpdates"] = true
-            alwaysMatch["appium:allowProvisioningDeviceRegistration"] = true
+            // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26 (documented bug)
         }
         // Note: platformVersion is intentionally omitted — Appium detects it automatically
         let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
