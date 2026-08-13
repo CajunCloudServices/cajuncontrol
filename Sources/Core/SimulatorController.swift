@@ -249,7 +249,9 @@ final class SimulatorController: ObservableObject {
             simProc.arguments = ["simctl", "listapps", udid]
             let simPipe = Pipe()
             simProc.standardOutput = simPipe
-            simProc.standardError = Pipe()
+            let simErrPipe = Pipe()
+            simProc.standardError = simErrPipe
+            simErrPipe.fileHandleForReading.readabilityHandler = { _ in }  // drain to prevent deadlock
 
             let plutilProc = Process()
             plutilProc.executableURL = URL(fileURLWithPath: "/usr/bin/plutil")
@@ -257,9 +259,13 @@ final class SimulatorController: ObservableObject {
             plutilProc.standardInput = simPipe
             let outPipe = Pipe()
             plutilProc.standardOutput = outPipe
-            plutilProc.standardError = Pipe()
+            let plutilErrPipe = Pipe()
+            plutilProc.standardError = plutilErrPipe
+            plutilErrPipe.fileHandleForReading.readabilityHandler = { _ in }  // drain
 
             plutilProc.terminationHandler = { _ in
+                simErrPipe.fileHandleForReading.readabilityHandler = nil
+                plutilErrPipe.fileHandleForReading.readabilityHandler = nil
                 let data = outPipe.fileHandleForReading.readDataToEndOfFile()
                 guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else {
                     cont.resume(returning: [])

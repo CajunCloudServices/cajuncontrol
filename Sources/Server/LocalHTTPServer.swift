@@ -317,12 +317,13 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
             
         case ("POST", "long_press", ""):
-            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-                  let x = json["x"] as? Int, let y = json["y"] as? Int else {
+            guard let body, let raw = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let x = (raw["x"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let y = (raw["y"] as? NSNumber).map({ Int($0.doubleValue) }) else {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y\"}")
                 return
             }
-            let dur = json["duration_ms"] as? Int ?? 1000
+            let dur = (raw["duration_ms"] as? NSNumber).map { Int($0.doubleValue) } ?? 1000
             do {
                 try await longPressHandler?(udid, x, y, dur)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
@@ -331,8 +332,9 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
             
         case ("POST", "double_tap", ""):
-            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-                  let x = json["x"] as? Int, let y = json["y"] as? Int else {
+            guard let body, let raw = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let x = (raw["x"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let y = (raw["y"] as? NSNumber).map({ Int($0.doubleValue) }) else {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y\"}")
                 return
             }
@@ -344,9 +346,10 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
             
         case ("POST", "pinch", ""):
-            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-                  let x = json["x"] as? Int, let y = json["y"] as? Int,
-                  let scale = json["scale"] as? Double else {
+            guard let body, let raw = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let x = (raw["x"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let y = (raw["y"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let scale = (raw["scale"] as? NSNumber).map({ $0.doubleValue }) else {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y,scale\"}")
                 return
             }

@@ -121,19 +121,35 @@ struct ControlPanelView: View {
         guard let udid = udid else { return }
         Task {
             do {
-                try await appModel.controller.launchApp(udid, bundleId: bundleId)
-                statusMsg = "Launched \(bundleId)"
+                // Route through HTTP API so real devices use WDA (launchAppHandler)
+                let url = URL(string: "http://localhost:7070/devices/\(udid)/app/launch")!
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = "{\"bundle_id\":\"\(bundleId)\"}".data(using: .utf8)
+                let (data, _) = try await URLSession.shared.data(for: req)
+                if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any], j["success"] != nil {
+                    statusMsg = "Launched \(bundleId)"
+                } else {
+                    statusMsg = "Launch failed"
+                }
             } catch {
                 statusMsg = "Launch failed: \(error.localizedDescription)"
             }
         }
     }
-    
+
     private func performKill() {
         guard let udid = udid else { return }
         Task {
             do {
-                try await appModel.controller.terminateApp(udid, bundleId: bundleId)
+                // Route through HTTP API so real devices use WDA (terminateAppHandler)
+                let url = URL(string: "http://localhost:7070/devices/\(udid)/app/kill")!
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = "{\"bundle_id\":\"\(bundleId)\"}".data(using: .utf8)
+                _ = try await URLSession.shared.data(for: req)
                 statusMsg = "Killed \(bundleId)"
             } catch {
                 statusMsg = "Kill failed: \(error.localizedDescription)"

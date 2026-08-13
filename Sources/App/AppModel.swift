@@ -219,10 +219,15 @@ import Observation
                 "wda_sessions": sessionCount
             ]
         }
+        server.wdaStatusHandler = { [weak self] udid in
+            guard let self else { return ["ready": false, "udid": udid] }
+            let hasSession = await self.wdaControllers[udid] != nil
+            return ["ready": hasSession, "udid": udid]
+        }
         try? server.start()
         serverRunning = server.isRunning
     }
-    
+
     func startServer() {
         try? server.start()
         serverRunning = server.isRunning
