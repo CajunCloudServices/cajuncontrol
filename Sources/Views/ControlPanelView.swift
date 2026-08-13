@@ -3,9 +3,10 @@ import SwiftUI
 struct ControlPanelView: View {
     var udid: String?
     var appModel: AppModel
-    
-    @State private var tapX = "100"
-    @State private var tapY = "400"
+
+    // Lifted to ContentView so ScreenView can show crosshair
+    @Binding var tapX: String
+    @Binding var tapY: String
     @State private var typeText = ""
     @State private var bundleId = ""
     @State private var statusMsg = ""

@@ -97,18 +97,20 @@ final class SimulatorController: ObservableObject {
     // Parsing is simpler than devicectl JSON: real device lines look like
     //   "Name (OS version) (UDID)"
     // and simulator lines contain the word "Simulator" — skip those.
+    // Lists real USB/WiFi-connected devices via devicectl JSON.
+    // Uses actual tunnelState and bootState — accurate when device is off or disconnected.
     nonisolated func listRealDevicesRaw() async throws -> [SimDevice] {
-        try await withCheckedThrowingContinuation { cont in
+        let tmpURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: tmpURL) }
+
+        return try await withCheckedThrowingContinuation { cont in
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            proc.arguments = ["xctrace", "list", "devices"]
-            let pipe = Pipe()
-            let errPipe = Pipe()
-            proc.standardOutput = pipe
-            proc.standardError = errPipe
-            errPipe.fileHandleForReading.readabilityHandler = { _ in }
-            // Kill xctrace after 5s — it can hang indefinitely if usbmuxd is wedged
-            // Use an actor-isolated atomic to avoid data race between timer queue and terminationHandler
+            proc.arguments = ["devicectl", "list", "devices", "--json-output", tmpURL.path]
+            proc.standardOutput = Pipe()
+            proc.standardError = Pipe()
+
             let timedOutBox = TimedOutBox()
             let procRef = proc
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
@@ -116,41 +118,51 @@ final class SimulatorController: ObservableObject {
                 if procRef.isRunning { procRef.terminate() }
             }
             proc.terminationHandler = { _ in
-                errPipe.fileHandleForReading.readabilityHandler = nil
                 if timedOutBox.value { cont.resume(returning: []); return }
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let output = String(data: data, encoding: .utf8) ?? ""
+                guard let data = try? Data(contentsOf: tmpURL),
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let result = json["result"] as? [String: Any],
+                      let devList = result["devices"] as? [[String: Any]] else {
+                    cont.resume(returning: [])
+                    return
+                }
                 var devices: [SimDevice] = []
-                // Non-greedy group 1 so device names containing '(' are parsed correctly
-                let regex = try? NSRegularExpression(
-                    pattern: #"^(.*?)\s+\(([^)]+)\)\s+\(([^)]+)\)$"#
-                )
-                for rawLine in output.components(separatedBy: "\n") {
-                    let line = rawLine.trimmingCharacters(in: .whitespaces)
-                    guard !line.isEmpty,
-                          !line.contains("Simulator"),
-                          let regex else { continue }
-                    let nsLine = line as NSString
-                    guard let m = regex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else { continue }
-                    let name = nsLine.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
-                    let os = nsLine.substring(with: m.range(at: 2))
-                    let udid = nsLine.substring(with: m.range(at: 3))
-                    // Real device UDIDs are ~25 char hex strings like "00008130-000C58820232001C".
-                    // UUID-format entries (macOS host, simulators) are skipped.
-                    let dashParts = udid.components(separatedBy: "-").map { $0.count }
-                    let isUUID = dashParts == [8, 4, 4, 4, 12]
-                    guard !isUUID, udid.count >= 8 else { continue }
+                for dev in devList {
+                    let props = dev["deviceProperties"] as? [String: Any] ?? [:]
+                    let conn  = dev["connectionProperties"] as? [String: Any] ?? [:]
+                    let hw    = dev["hardwareProperties"] as? [String: Any] ?? [:]
+
+                    guard let name = props["name"] as? String,
+                          let udid = hw["udid"] as? String else { continue }
+
+                    // Only include paired, reachable devices
+                    let pairingState = conn["pairingState"] as? String ?? ""
+                    let tunnelState  = conn["tunnelState"]  as? String ?? ""
+                    guard pairingState == "paired" else { continue }
+
+                    // Map actual boot state — if tunnel is disconnected, device is offline
+                    let bootState = props["bootState"] as? String ?? "shutdown"
+                    let state: String
+                    if tunnelState == "disconnected" || tunnelState == "unavailable" {
+                        state = "Shutdown"  // unreachable — show as offline
+                    } else if bootState == "booted" {
+                        state = "Booted"
+                    } else {
+                        state = "Shutdown"
+                    }
+
+                    let osVersion = props["osVersionNumber"] as? String ?? "iOS"
                     devices.append(SimDevice(
                         udid: udid,
                         name: name,
-                        state: "Booted",  // Real devices connected via USB are always booted
-                        runtime: "iOS " + os,
+                        state: state,
+                        runtime: osVersion.hasPrefix("iOS") ? osVersion : "iOS \(osVersion)",
                         isSimulator: false
                     ))
                 }
                 cont.resume(returning: devices)
             }
-            do { try proc.run() } catch { cont.resume(throwing: error) }
+            do { try proc.run() } catch { cont.resume(returning: []) }
         }
     }
     

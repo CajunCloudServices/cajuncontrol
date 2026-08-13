@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var model = AppModel()
+    @State private var tapX = "100"
+    @State private var tapY = "400"
     
     var body: some View {
         NavigationSplitView {
@@ -14,7 +16,10 @@ struct ContentView: View {
             .frame(minWidth: 200)
         } detail: {
             HSplitView {
-                ScreenView(poller: model.poller, isRealDevice: model.selectedDevice?.isSimulator == false)
+                ScreenView(poller: model.poller,
+                           isRealDevice: model.selectedDevice?.isSimulator == false,
+                           tapX: Int(tapX),
+                           tapY: Int(tapY))
                     .frame(minWidth: 250)
                 
                 VStack(spacing: 0) {
@@ -44,7 +49,9 @@ struct ContentView: View {
                     
                     ControlPanelView(
                         udid: model.selectedDevice?.udid,
-                        appModel: model
+                        appModel: model,
+                        tapX: $tapX,
+                        tapY: $tapY
                     )
                 }
                 .frame(minWidth: 200, maxWidth: 280)
