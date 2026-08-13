@@ -22,6 +22,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var setStatusBarHandler: (@Sendable (_ udid: String, _ time: String?, _ batteryState: String?, _ batteryLevel: Int?, _ wifiBars: Int?) async throws -> Void)?
     var clearStatusBarHandler: (@Sendable (_ udid: String) async throws -> Void)?
     var deviceInfoHandler: (@Sendable (_ udid: String) async -> [String: String]?)?
+    var screenSizeHandler: (@Sendable (_ udid: String) async -> [String: Any])?
     var longPressHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ durationMs: Int) async throws -> Void)?
     var doubleTapHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int) async throws -> Void)?
     var pinchHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ scale: Double) async throws -> Void)?
@@ -220,7 +221,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 }
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"tap failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"tap failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "swipe", ""):
@@ -240,7 +241,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 }
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"swipe failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"swipe failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "type", ""):
@@ -289,7 +290,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 }
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"launch failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"launch failed: \(error.localizedDescription)\"}")
             }
 
         case ("POST", "app", "kill"):
@@ -306,7 +307,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 }
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"terminate failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"terminate failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "long_press", ""):
@@ -320,7 +321,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await longPressHandler?(udid, x, y, dur)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"long press failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "double_tap", ""):
@@ -333,7 +334,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await doubleTapHandler?(udid, x, y)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"double tap failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "pinch", ""):
@@ -347,7 +348,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await pinchHandler?(udid, x, y, scale)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"pinch failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "press_key", ""):
@@ -360,7 +361,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await pressKeyHandler?(udid, key)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"press key failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "orientation", ""):
@@ -373,7 +374,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await orientationHandler?(udid, orientation)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"orientation failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "tap_element", ""):
@@ -382,11 +383,15 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
                 return
             }
-            let found = (try? await tapElementHandler?(udid, text)) ?? false
-            if found == true {
-                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
-            } else {
-                sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+            do {
+                let found = (try await tapElementHandler?(udid, text)) ?? false
+                if found == true {
+                    sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+                } else {
+                    sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+                }
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"tap element failed: \(error.localizedDescription)\"}")
             }
             
         case ("GET", "element", ""):
@@ -411,11 +416,15 @@ final class LocalHTTPServer: @unchecked Sendable {
                 return
             }
             let dir = (json["direction"] as? String) ?? "down"
-            if let coords = try? await scrollToElementHandler?(udid, text, dir) as? (Int, Int) {
-                sendResponse(connection: connection, status: 200,
-                            body: "{\"success\":true,\"x\":\(coords.0),\"y\":\(coords.1)}")
-            } else {
-                sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+            do {
+                if let coords = try await scrollToElementHandler?(udid, text, dir) {
+                    sendResponse(connection: connection, status: 200,
+                                body: "{\"success\":true,\"x\":\(coords.0),\"y\":\(coords.1)}")
+                } else {
+                    sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+                }
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"scroll to failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "assert_exists", ""):
@@ -447,15 +456,19 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await assertNotExistsHandler?(udid, text, timeout)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 409, body: "{\"error\":\"element still present\"}")
+                sendResponse(connection: connection, status: 409, body: "{\"error\":\"element still present: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "ocr", ""):
-            if let elements = try? await ocrHandler?(udid),
-               let json = try? JSONEncoder().encode(elements) {
+            do {
+                guard let elements = try await ocrHandler?(udid) else {
+                    sendResponse(connection: connection, status: 500, body: "{\"error\":\"ocr failed\"}")
+                    return
+                }
+                let json = try JSONEncoder().encode(elements)
                 sendResponse(connection: connection, status: 200, contentType: "application/json", bodyData: json)
-            } else {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"ocr failed\"}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"ocr failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "tap_text", ""):
@@ -464,9 +477,13 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
                 return
             }
-            let found = (try? await tapTextHandler?(udid, text)) ?? false
-            sendResponse(connection: connection, status: found == true ? 200 : 404,
-                        body: found == true ? "{\"success\":true}" : "{\"error\":\"text not found on screen\"}")
+            do {
+                let found = (try await tapTextHandler?(udid, text)) ?? false
+                sendResponse(connection: connection, status: found == true ? 200 : 404,
+                            body: found == true ? "{\"success\":true}" : "{\"error\":\"text not found on screen\"}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"tap text failed: \(error.localizedDescription)\"}")
+            }
             
         case ("POST", "wait_stable", ""):
             // Compare screenshots until pixel diff < threshold or timeout
@@ -604,7 +621,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await homeButtonHandler?(udid)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"home failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"home failed: \(error.localizedDescription)\"}")
             }
 
         case ("POST", "keyboard", "dismiss"):
@@ -612,7 +629,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await dismissKeyboardHandler?(udid)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"dismiss keyboard failed\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"dismiss keyboard failed: \(error.localizedDescription)\"}")
             }
 
         default:

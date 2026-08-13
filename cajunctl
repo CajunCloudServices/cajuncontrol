@@ -1,0 +1,28 @@
+#!/bin/bash
+# CajunControl CLI — thin wrapper around the HTTP API
+BASE="http://localhost:7070"
+DEVICE="${CAJUN_DEVICE:-booted}"
+# If device is 'booted', find first booted simulator UDID
+if [ "$DEVICE" = "booted" ]; then
+  DEVICE=$(curl -s "$BASE/devices" | python3 -c "import json,sys; devs=json.load(sys.stdin); print(next((d['udid'] for d in devs if d['state']=='Booted'), ''))" 2>/dev/null)
+fi
+CMD="$1"; shift
+case "$CMD" in
+  screenshot) curl -s "$BASE/devices/$DEVICE/screenshot" -o "${1:-/tmp/screenshot.png}" ;;
+  tap) curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
+  tap_element) curl -s -X POST "$BASE/devices/$DEVICE/tap_element" -H 'Content-Type: application/json' -d "{\"text\":\"$1\"}" ;;
+  swipe) curl -s -X POST "$BASE/devices/$DEVICE/swipe" -H 'Content-Type: application/json' -d "{\"from_x\":$1,\"from_y\":$2,\"to_x\":$3,\"to_y\":$4,\"duration_ms\":${5:-300}}" ;;
+  type) curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":\"$1\"}" ;;
+  home) curl -s -X POST "$BASE/devices/$DEVICE/home" -H 'Content-Type: application/json' -d '{}' ;;
+  launch) curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":\"$1\"}" ;;
+  kill) curl -s -X POST "$BASE/devices/$DEVICE/app/kill" -H 'Content-Type: application/json' -d "{\"bundle_id\":\"$1\"}" ;;
+  ocr) curl -s -X POST "$BASE/devices/$DEVICE/ocr" ;;
+  ui_tree) curl -s "$BASE/devices/$DEVICE/ui_tree" | python3 -c "import json,sys; print(json.load(sys.stdin).get('value',''))" ;;
+  open_url) curl -s -X POST "$BASE/devices/$DEVICE/open_url" -H 'Content-Type: application/json' -d "{\"url\":\"$1\"}" ;;
+  status) curl -s "$BASE/status" ;;
+  devices) curl -s "$BASE/devices" | python3 -c "import json,sys; [print(d['name'],d['state'],d['udid']) for d in json.load(sys.stdin)]" ;;
+  assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":\"$1\",\"timeout_ms\":${2:-5000}}" ;;
+  wait_stable) curl -s -X POST "$BASE/devices/$DEVICE/wait_stable" -H 'Content-Type: application/json' -d '{"timeout_ms":5000}' ;;
+  *) echo "Usage: cajunctl <cmd> [args]
+Commands: screenshot, tap x y, tap_element text, swipe fx fy tx ty [ms], type text, home, launch bundleid, kill bundleid, ocr, ui_tree, open_url url, status, devices, assert_exists text [ms], wait_stable"; exit 1 ;;
+esac
