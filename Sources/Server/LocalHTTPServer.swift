@@ -512,10 +512,14 @@ final class LocalHTTPServer: @unchecked Sendable {
             let waitBody = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any]) ?? [:]
             let timeout = (waitBody["timeout_ms"] as? NSNumber)?.intValue ?? 5000
             let threshold = (waitBody["threshold_percent"] as? NSNumber)?.doubleValue ?? 2.0
-            // wait_stable uses simctl screenshots which only work for simulators.
-        // For real devices, try WDA screenshot provider if available.
-        let stable = await waitForStable(ctrl: simulatorController, udid: udid,
-                                             timeoutMs: timeout, thresholdPercent: threshold)
+            // wait_stable uses simctl screenshots for simulators; for real devices it
+            // uses the WDA screenshot provider when available.
+            guard let stable = await waitForStable(ctrl: ctrl, udid: udid,
+                                                   timeoutMs: timeout, thresholdPercent: threshold) else {
+                sendResponse(connection: connection, status: 500,
+                            body: "{\"error\":\"no screenshot could be captured — WDA or simctl screenshot failed\"}")
+                return
+            }
             sendResponse(connection: connection, status: 200,
                         body: "{\"stable\":\(stable),\"success\":true,\"note\":\"heuristic based on PNG byte comparison\"}")
             
@@ -714,31 +718,38 @@ final class LocalHTTPServer: @unchecked Sendable {
         })
     }
     
-    private func waitForStable(ctrl: SimulatorController?, udid: String, timeoutMs: Int, thresholdPercent: Double) async -> Bool {
+    // Returns:
+    //   true  — screens settled below the threshold before the timeout
+    //   false — screenshots were captured but never settled within the timeout
+    //   nil   — no screenshot could be captured at all (WDA/simctl unreachable)
+    private func waitForStable(ctrl: SimulatorController?, udid: String, timeoutMs: Int, thresholdPercent: Double) async -> Bool? {
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
         var prevData: Data? = nil
+        var capturedAny = false
         while Date() < deadline {
             let data: Data?
             if let provider = waitStableScreenshotProvider {
-                data = try? await provider(udid)
+                data = (try? await provider(udid))
+            } else if let ctrl {
+                data = (try? await ctrl.screenshot(udid))
             } else {
-                guard let ctrl else { break }
-                data = try? await ctrl.screenshot(udid)
+                data = nil
             }
             guard let data else {
-                if Task.isCancelled { return false }
+                if Task.isCancelled { return capturedAny ? false : nil }
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 continue
             }
+            capturedAny = true
             if let prev = prevData {
                 let diff = pixelDiffPercent(prev, data)
                 if diff < thresholdPercent { return true }
             }
             prevData = data
-            if Task.isCancelled { return false }
+            if Task.isCancelled { return capturedAny ? false : nil }
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
-        return false
+        return capturedAny ? false : nil
     }
 
     // Fast pixel diff: compare raw PNG bytes as a proxy for pixel similarity
