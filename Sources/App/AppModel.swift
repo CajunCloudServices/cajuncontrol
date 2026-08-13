@@ -76,6 +76,10 @@ import Observation
             guard let self else { return nil }
             return try await self.wdaController(for: udid).scrollToElement(text: text, direction: dir)
         }
+        server.scrollHandler = { [weak self] udid, direction in
+            guard let self else { return }
+            try await self.wdaController(for: udid).scrollInDirection(direction)
+        }
         server.assertExistsHandler = { [weak self] udid, text, timeout in
             guard let self else { throw WDAError.elementNotFound(text) }
             return try await self.wdaController(for: udid).assertExists(text: text, timeoutMs: timeout)

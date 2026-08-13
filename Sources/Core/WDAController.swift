@@ -327,6 +327,26 @@ actor WDAController {
         return try await findElement(text: text).map { ($0.x, $0.y) }
     }
 
+    // Generic scroll: swipes across the screen center in the given direction.
+    func scrollInDirection(_ direction: String) async throws {
+        let sz = try await getScreenSize()
+        let cx = sz.width / 2, cy = sz.height / 2
+        let (fx, fy, tx, ty): (Int, Int, Int, Int)
+        switch direction.lowercased() {
+        case "up":    (fx, fy, tx, ty) = (cx, cy+200, cx, cy-200)
+        case "down":  (fx, fy, tx, ty) = (cx, cy-200, cx, cy+200)
+        case "left":  (fx, fy, tx, ty) = (cx+200, cy, cx-200, cy)
+        case "right": (fx, fy, tx, ty) = (cx-200, cy, cx+200, cy)
+        default: return
+        }
+        try await swipe(fromX: fx, fromY: fy, toX: tx, toY: ty, durationMs: 300)
+    }
+
+    func scrollDown() async throws  { try await scrollInDirection("down") }
+    func scrollUp() async throws    { try await scrollInDirection("up") }
+    func scrollLeft() async throws  { try await scrollInDirection("left") }
+    func scrollRight() async throws { try await scrollInDirection("right") }
+
     // Assert element exists — retries on transient errors, only throws on timeout
     func assertExists(text: String, timeoutMs: Int = 5000) async throws -> (x: Int, y: Int) {
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)

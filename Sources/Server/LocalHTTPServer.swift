@@ -32,6 +32,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var orientationHandler: (@Sendable (_ udid: String, _ orientation: String) async throws -> Void)?
     var tapElementHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Bool)?
     var scrollToElementHandler: (@Sendable (_ udid: String, _ text: String, _ direction: String) async throws -> (Int, Int)?)?
+    var scrollHandler: (@Sendable (_ udid: String, _ direction: String) async throws -> Void)?
     var assertExistsHandler: (@Sendable (_ udid: String, _ text: String, _ timeoutMs: Int) async throws -> (Int, Int))?
     var assertNotExistsHandler: (@Sendable (_ udid: String, _ text: String, _ timeoutMs: Int) async throws -> Void)?
     var findElementHandler: (@Sendable (_ udid: String, _ text: String) async throws -> (Int, Int, Int, Int)?)?
@@ -447,6 +448,19 @@ final class LocalHTTPServer: @unchecked Sendable {
                 }
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"scroll to failed: \(error.localizedDescription)\"}")
+            }
+            
+        case ("POST", "scroll", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let direction = json["direction"] as? String else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing direction\"}")
+                return
+            }
+            do {
+                try await scrollHandler?(udid, direction)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"scroll failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "assert_exists", ""):

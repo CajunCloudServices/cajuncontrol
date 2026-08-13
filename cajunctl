@@ -29,6 +29,7 @@ case "$CMD" in
   location)      curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
   pasteboard)    curl -s -X POST "$BASE/devices/$DEVICE/pasteboard" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   screen_size)   curl -s "$BASE/devices/$DEVICE/screen_size" ;;
+  scroll)        curl -s -X POST "$BASE/devices/$DEVICE/scroll" -H 'Content-Type: application/json' -d "{\"direction\":$(json_str "$1")}" ;;
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
   wait_stable)   curl -s -X POST "$BASE/devices/$DEVICE/wait_stable" -H 'Content-Type: application/json' -d '{"timeout_ms":5000}' ;;
   battery)       curl -s "$BASE/devices/$DEVICE/battery" ;;
@@ -44,5 +45,6 @@ case "$CMD" in
     echo "          type text | home | launch bundle_id | kill bundle_id"
     echo "          ocr | ui_tree | open_url url | location lat lon | pasteboard text"
     echo "          assert_exists text [ms] | wait_stable | battery | screen_size | status | version | devices"
+    echo "          scroll up|down|left|right"
     exit 1 ;;
 esac
