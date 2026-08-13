@@ -2,27 +2,45 @@
 # CajunControl CLI — thin wrapper around the HTTP API
 BASE="http://localhost:7070"
 DEVICE="${CAJUN_DEVICE:-booted}"
-# If device is 'booted', find first booted simulator UDID
+
 if [ "$DEVICE" = "booted" ]; then
   DEVICE=$(curl -s "$BASE/devices" | python3 -c "import json,sys; devs=json.load(sys.stdin); print(next((d['udid'] for d in devs if d['state']=='Booted'), ''))" 2>/dev/null)
 fi
+
+# JSON-safe string: shell variable → JSON string literal (handles quotes, backslashes)
+json_str() { printf '%s' "$1" | python3 -c "import sys,json; print(json.dumps(sys.stdin.read()), end='')"; }
+
 CMD="$1"; shift
 case "$CMD" in
-  screenshot) curl -s "$BASE/devices/$DEVICE/screenshot" -o "${1:-/tmp/screenshot.png}" ;;
-  tap) curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
-  tap_element) curl -s -X POST "$BASE/devices/$DEVICE/tap_element" -H 'Content-Type: application/json' -d "{\"text\":\"$1\"}" ;;
-  swipe) curl -s -X POST "$BASE/devices/$DEVICE/swipe" -H 'Content-Type: application/json' -d "{\"from_x\":$1,\"from_y\":$2,\"to_x\":$3,\"to_y\":$4,\"duration_ms\":${5:-300}}" ;;
-  type) curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":\"$1\"}" ;;
-  home) curl -s -X POST "$BASE/devices/$DEVICE/home" -H 'Content-Type: application/json' -d '{}' ;;
-  launch) curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":\"$1\"}" ;;
-  kill) curl -s -X POST "$BASE/devices/$DEVICE/app/kill" -H 'Content-Type: application/json' -d "{\"bundle_id\":\"$1\"}" ;;
-  ocr) curl -s -X POST "$BASE/devices/$DEVICE/ocr" ;;
-  ui_tree) curl -s "$BASE/devices/$DEVICE/ui_tree" | python3 -c "import json,sys; print(json.load(sys.stdin).get('value',''))" ;;
-  open_url) curl -s -X POST "$BASE/devices/$DEVICE/open_url" -H 'Content-Type: application/json' -d "{\"url\":\"$1\"}" ;;
-  status) curl -s "$BASE/status" ;;
-  devices) curl -s "$BASE/devices" | python3 -c "import json,sys; [print(d['name'],d['state'],d['udid']) for d in json.load(sys.stdin)]" ;;
-  assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":\"$1\",\"timeout_ms\":${2:-5000}}" ;;
-  wait_stable) curl -s -X POST "$BASE/devices/$DEVICE/wait_stable" -H 'Content-Type: application/json' -d '{"timeout_ms":5000}' ;;
-  *) echo "Usage: cajunctl <cmd> [args]
-Commands: screenshot, tap x y, tap_element text, swipe fx fy tx ty [ms], type text, home, launch bundleid, kill bundleid, ocr, ui_tree, open_url url, status, devices, assert_exists text [ms], wait_stable"; exit 1 ;;
+  screenshot)    curl -s "$BASE/devices/$DEVICE/screenshot" -o "${1:-/tmp/screenshot.png}" ;;
+  tap)           curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
+  tap_element)   curl -s -X POST "$BASE/devices/$DEVICE/tap_element" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  tap_text)      curl -s -X POST "$BASE/devices/$DEVICE/tap_text" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  swipe)         curl -s -X POST "$BASE/devices/$DEVICE/swipe" -H 'Content-Type: application/json' -d "{\"from_x\":$1,\"from_y\":$2,\"to_x\":$3,\"to_y\":$4,\"duration_ms\":${5:-300}}" ;;
+  long_press)    curl -s -X POST "$BASE/devices/$DEVICE/long_press" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"duration_ms\":${3:-1000}}" ;;
+  double_tap)    curl -s -X POST "$BASE/devices/$DEVICE/double_tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
+  type)          curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  home)          curl -s -X POST "$BASE/devices/$DEVICE/home" -H 'Content-Type: application/json' -d '{}' ;;
+  launch)        curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
+  kill)          curl -s -X POST "$BASE/devices/$DEVICE/app/kill" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
+  ocr)           curl -s -X POST "$BASE/devices/$DEVICE/ocr" ;;
+  ui_tree)       curl -s "$BASE/devices/$DEVICE/ui_tree" | python3 -c "import json,sys; print(json.load(sys.stdin).get('value',''))" ;;
+  open_url)      curl -s -X POST "$BASE/devices/$DEVICE/open_url" -H 'Content-Type: application/json' -d "{\"url\":$(json_str "$1")}" ;;
+  location)      curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
+  pasteboard)    curl -s -X POST "$BASE/devices/$DEVICE/pasteboard" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
+  wait_stable)   curl -s -X POST "$BASE/devices/$DEVICE/wait_stable" -H 'Content-Type: application/json' -d '{"timeout_ms":5000}' ;;
+  status)        curl -s "$BASE/status" ;;
+  version)       curl -s "$BASE/version" ;;
+  devices)       curl -s "$BASE/devices" | python3 -c "import json,sys; [print(('[REAL]' if not d.get('isSimulator',True) else '[SIM ]'), d['name'], d['state'], d['udid']) for d in json.load(sys.stdin)]" ;;
+  *)
+    echo "cajunctl <cmd> [args] — CajunControl CLI"
+    echo "Set CAJUN_DEVICE=<udid> to target specific device (default: first booted)"
+    echo ""
+    echo "Commands: screenshot [file] | tap x y | tap_element text | tap_text text"
+    echo "          swipe fx fy tx ty [ms] | long_press x y [ms] | double_tap x y"
+    echo "          type text | home | launch bundle_id | kill bundle_id"
+    echo "          ocr | ui_tree | open_url url | location lat lon | pasteboard text"
+    echo "          assert_exists text [ms] | wait_stable | status | version | devices"
+    exit 1 ;;
 esac
