@@ -23,6 +23,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var clearStatusBarHandler: (@Sendable (_ udid: String) async throws -> Void)?
     var deviceInfoHandler: (@Sendable (_ udid: String) async -> [String: String]?)?
     var screenSizeHandler: (@Sendable (_ udid: String) async -> [String: Any])?
+    var wdaStatusHandler: (@Sendable (_ udid: String) async -> [String: Any])?
     var longPressHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ durationMs: Int) async throws -> Void)?
     var doubleTapHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int) async throws -> Void)?
     var pinchHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ scale: Double) async throws -> Void)?
@@ -117,6 +118,11 @@ final class LocalHTTPServer: @unchecked Sendable {
         let ctrl = simulatorController
         
         // GET /status
+        if method == "GET" && path == "/version" {
+            sendResponse(connection: connection, status: 200, body: "{\"version\":\"1.0.0\",\"api\":\"cajuncontrol\"}")
+            return
+        }
+
         if method == "GET" && path == "/status" {
             let statusData = await statusHandler?() ?? ["appium": false, "devices": 0]
             if let json = try? JSONSerialization.data(withJSONObject: statusData),
@@ -615,6 +621,15 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 200, body: json)
             } else {
                 sendResponse(connection: connection, status: 404, body: "{\"error\":\"device not found\"}")
+            }
+
+        case ("GET", "wda_status", ""):
+            let status = await wdaStatusHandler?(udid) ?? ["ready": false, "udid": udid]
+            if let json = try? JSONSerialization.data(withJSONObject: status),
+               let str = String(data: json, encoding: .utf8) {
+                sendResponse(connection: connection, status: 200, body: str)
+            } else {
+                sendResponse(connection: connection, status: 200, body: "{\"ready\":false}")
             }
 
         case ("GET", "screen_size", ""):
