@@ -225,13 +225,16 @@ import Observation
             let hasLiveSession = await self.wdaControllers[udid]?.hasSessionId ?? false
             return ["ready": hasLiveSession, "udid": udid]
         }
+        server.onRunningChanged = { [weak self] running in
+            Task { @MainActor [weak self] in self?.serverRunning = running }
+        }
         try? server.start()
-        serverRunning = server.isRunning
+        // serverRunning updated via onRunningChanged when NWListener fires .ready
     }
 
     func startServer() {
         try? server.start()
-        serverRunning = server.isRunning
+        // serverRunning updated via onRunningChanged callback
     }
     
     func stopServer() {

@@ -5,6 +5,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     private var listener: NWListener?
     private(set) var port: UInt16 = 7070
     var isRunning = false
+    var onRunningChanged: ((Bool) -> Void)?
     
     // Injected dependencies (set before start())
     var simulatorController: SimulatorController?
@@ -56,7 +57,9 @@ final class LocalHTTPServer: @unchecked Sendable {
             self?.handle(conn)
         }
         listener?.stateUpdateHandler = { [weak self] state in
-            self?.isRunning = (state == .ready)
+            let running = (state == .ready)
+            self?.isRunning = running
+            self?.onRunningChanged?(running)
         }
         listener?.start(queue: .global(qos: .background))
         // isRunning is set to true by stateUpdateHandler when .ready fires.
