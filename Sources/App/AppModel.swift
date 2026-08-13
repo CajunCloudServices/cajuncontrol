@@ -160,6 +160,41 @@ import Observation
             guard let self else { throw CajunError.screenshotFailed }
             return try await self.wdaController(for: udid).screenshotViaWDA()
         }
+        server.launchAppHandler = { [weak self] udid, bundleId in
+            guard let self else { return }
+            let isSimulator = await self.controller.devices.first { $0.udid == udid }?.isSimulator ?? true
+            if isSimulator {
+                try await self.controller.launchApp(udid, bundleId: bundleId)
+            } else {
+                try await self.wdaController(for: udid).launchAppViaWDA(bundleId: bundleId)
+            }
+        }
+        server.terminateAppHandler = { [weak self] udid, bundleId in
+            guard let self else { return }
+            let isSimulator = await self.controller.devices.first { $0.udid == udid }?.isSimulator ?? true
+            if isSimulator {
+                try await self.controller.terminateApp(udid, bundleId: bundleId)
+            } else {
+                try await self.wdaController(for: udid).terminateAppViaWDA(bundleId: bundleId)
+            }
+        }
+        server.waitStableScreenshotProvider = { [weak self] udid in
+            guard let self else { throw CajunError.screenshotFailed }
+            let isSimulator = await self.controller.devices.first { $0.udid == udid }?.isSimulator ?? true
+            if isSimulator {
+                return try await self.controller.screenshot(udid)
+            } else {
+                return try await self.wdaController(for: udid).screenshotViaWDA()
+            }
+        }
+        server.homeButtonHandler = { [weak self] udid in
+            guard let self else { return }
+            try await self.wdaController(for: udid).pressHomeButton()
+        }
+        server.dismissKeyboardHandler = { [weak self] udid in
+            guard let self else { return }
+            try await self.wdaController(for: udid).dismissKeyboard()
+        }
         server.statusHandler = { [weak self] in
             guard let self else { return [:] }
             let deviceCount = await self.controller.devices.count

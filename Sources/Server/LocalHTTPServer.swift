@@ -35,7 +35,12 @@ final class LocalHTTPServer: @unchecked Sendable {
     var ocrHandler: (@Sendable (_ udid: String) async throws -> [OCRElement])?
     var tapTextHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Bool)?
     var wdaScreenshotHandler: (@Sendable (_ udid: String) async throws -> Data)?
+    var homeButtonHandler: (@Sendable (_ udid: String) async throws -> Void)?
+    var dismissKeyboardHandler: (@Sendable (_ udid: String) async throws -> Void)?
     var statusHandler: (@Sendable () async -> [String: Any])?
+    var launchAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
+    var terminateAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
+    var waitStableScreenshotProvider: (@Sendable (_ udid: String) async throws -> Data)?
     
     func start() throws {
         let params = NWParameters.tcp
@@ -252,24 +257,38 @@ final class LocalHTTPServer: @unchecked Sendable {
                         bodyData: json ?? Data())
             
         case ("POST", "app", "launch"):
-            guard let body = body,
-                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
                   let bid = json["bundle_id"] else {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing bundle_id\"}")
                 return
             }
-            try? await ctrl?.launchApp(udid, bundleId: bid)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
-            
+            do {
+                if let handler = launchAppHandler {
+                    try await handler(udid, bid)
+                } else {
+                    try await ctrl?.launchApp(udid, bundleId: bid)
+                }
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"launch failed\"}")
+            }
+
         case ("POST", "app", "kill"):
-            guard let body = body,
-                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
                   let bid = json["bundle_id"] else {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing bundle_id\"}")
                 return
             }
-            try? await ctrl?.terminateApp(udid, bundleId: bid)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                if let handler = terminateAppHandler {
+                    try await handler(udid, bid)
+                } else {
+                    try await ctrl?.terminateApp(udid, bundleId: bid)
+                }
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"terminate failed\"}")
+            }
             
         case ("POST", "long_press", ""):
             guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
@@ -524,7 +543,23 @@ final class LocalHTTPServer: @unchecked Sendable {
             } else {
                 sendResponse(connection: connection, status: 404, body: "{\"error\":\"device not found\"}")
             }
-            
+
+        case ("POST", "home", ""):
+            do {
+                try await homeButtonHandler?(udid)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"home failed\"}")
+            }
+
+        case ("POST", "keyboard", "dismiss"):
+            do {
+                try await dismissKeyboardHandler?(udid)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"dismiss keyboard failed\"}")
+            }
+
         default:
             sendResponse(connection: connection, status: 404, body: "{\"error\":\"route not found\"}")
         }
@@ -551,11 +586,17 @@ final class LocalHTTPServer: @unchecked Sendable {
     }
     
     private func waitForStable(ctrl: SimulatorController?, udid: String, timeoutMs: Int, thresholdPercent: Double) async -> Bool {
-        guard let ctrl else { return false }
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
         var prevData: Data? = nil
         while Date() < deadline {
-            guard let data = try? await ctrl.screenshot(udid) else { break }
+            let data: Data?
+            if let provider = waitStableScreenshotProvider {
+                data = try? await provider(udid)
+            } else {
+                guard let ctrl else { break }
+                data = try? await ctrl.screenshot(udid)
+            }
+            guard let data else { break }
             if let prev = prevData {
                 let diff = pixelDiffPercent(prev, data)
                 if diff < thresholdPercent { return true }
