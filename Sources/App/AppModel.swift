@@ -156,6 +156,18 @@ import Observation
             guard let self else { return nil }
             return await self.controller.deviceInfo(udid: udid)
         }
+        server.screenSizeHandler = { [weak self] udid in
+            guard let self else { return [:] }
+            let size = await self.poller.deviceSize
+            let scale: CGFloat = size.width > 400 ? 3 : 2
+            return [
+                "width": Int(size.width),
+                "height": Int(size.height),
+                "scale": Int(scale),
+                "pixel_width": Int(size.width * scale),
+                "pixel_height": Int(size.height * scale)
+            ]
+        }
         server.wdaScreenshotHandler = { [weak self] udid in
             guard let self else { throw CajunError.screenshotFailed }
             return try await self.wdaController(for: udid).screenshotViaWDA()
@@ -178,6 +190,7 @@ import Observation
                 try await self.wdaController(for: udid).terminateAppViaWDA(bundleId: bundleId)
             }
         }
+        server.listRealDeviceAppsHandler = { _ in [] }
         server.waitStableScreenshotProvider = { [weak self] udid in
             guard let self else { throw CajunError.screenshotFailed }
             let isSimulator = await self.controller.devices.first { $0.udid == udid }?.isSimulator ?? true
@@ -189,7 +202,7 @@ import Observation
         }
         server.homeButtonHandler = { [weak self] udid in
             guard let self else { return }
-            try await self.wdaController(for: udid).pressHomeButton()
+            try await self.wdaController(for: udid).pressKey("home")
         }
         server.dismissKeyboardHandler = { [weak self] udid in
             guard let self else { return }
