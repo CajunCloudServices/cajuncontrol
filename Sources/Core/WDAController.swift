@@ -339,7 +339,8 @@ actor WDAController {
     // Press the iOS home button (returns to home screen)
     func pressHomeButton() async throws {
         let (base, sid) = try await wdaBaseURL()
-        try await postToWDA(baseURL: base, sid: sid, path: "wda/homescreen", body: [:])
+        // pressButton is the correct WDA path for hardware buttons
+        try await postToWDA(baseURL: base, sid: sid, path: "wda/pressButton", body: ["name": "home"])
     }
 
     // Dismiss the software keyboard
