@@ -113,7 +113,7 @@ final class SimulatorController: ObservableObject {
             let procRef = proc
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
                 timedOutBox.set()
-                procRef.terminate()
+                if procRef.isRunning { procRef.terminate() }
             }
             proc.terminationHandler = { _ in
                 errPipe.fileHandleForReading.readabilityHandler = nil
