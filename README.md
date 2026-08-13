@@ -18,6 +18,7 @@ GET  /status                                          → server + device summar
 GET  /devices                                         → list all devices
 GET  /devices/{id}/screenshot                         → PNG/JPEG screenshot
 GET  /devices/{id}/ui_tree                            → XML accessibility tree
+GET  /devices/{id}/element   {"text":"..."}           → find element coords
 GET  /devices/{id}/apps                               → installed app list
 GET  /devices/{id}/info                               → device info
 GET  /devices/{id}/pasteboard                         → clipboard text
@@ -53,3 +54,9 @@ POST /devices/{id}/keyboard/dismiss                   → dismiss software keybo
 DELETE /devices/{id}/location                         → clear simulated location
 DELETE /devices/{id}/status_bar                       → restore default status bar
 ```
+
+### Real device notes
+- `tap`, `swipe`, `type`, `tap_element`, `scroll_to`, `assert_exists`, `wait_stable`,
+  `home`, `double_tap`, `long_press`, `pinch`, `ocr`, `tap_text` all work on real devices.
+- App launch/terminate (`app/launch`, `app/kill`) go through WDA on real devices.
+- Boot/stop buttons are hidden (not applicable for real devices).
