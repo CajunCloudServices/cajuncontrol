@@ -7,6 +7,8 @@ import Foundation
 actor WDAController {
     private let appiumPort = 4723
     private var sessionId: String?
+    private var lastLivenessCheck: Date?
+    private let livenessCheckInterval: TimeInterval = 5.0
     private let udid: String
     private let isSimulator: Bool
     // The OS version for this device (unused after direct-port removal, kept for init compat)
@@ -23,15 +25,22 @@ actor WDAController {
     // Creates or returns existing WDA session for this UDID (simulator via Appium)
     func ensureSession() async throws -> String {
         if let sid = sessionId {
+            // Skip liveness check if we verified recently (5s cache)
+            let shouldCheck = lastLivenessCheck.map { Date().timeIntervalSince($0) > livenessCheckInterval } ?? true
+            if !shouldCheck {
+                return sid  // Trust the cached session
+            }
             // Verify session is still alive
             let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)")!
             var req = URLRequest(url: url)
             req.timeoutInterval = 3
             if let (_, resp) = try? await URLSession.shared.data(for: req),
                (resp as? HTTPURLResponse)?.statusCode == 200 {
+                lastLivenessCheck = Date()  // Update cache timestamp
                 return sid
             }
             sessionId = nil  // mark as dead before creating new
+            lastLivenessCheck = nil
         }
         // Create new session
         var alwaysMatch: [String: Any] = [
@@ -70,6 +79,7 @@ actor WDAController {
                 throw WDAError.sessionFailed
             }
             sessionId = sid
+            lastLivenessCheck = Date()
             return sid
         } catch let urlError as URLError where urlError.code == .cannotConnectToHost || urlError.code == .networkConnectionLost {
             throw WDAError.sessionFailedWithReason("Appium not running on port \(appiumPort). Start with: appium --port \(appiumPort)")
@@ -183,17 +193,21 @@ actor WDAController {
 
     // Press hardware key
     func pressKey(_ key: String) async throws {
-        // Appium 3.x doesn't proxy wda/pressButton — use mobile: pressButton via execute/sync
-        let wdaKey: String
-        switch key.lowercased() {
-        case "home":        wdaKey = "home"
-        case "volumeup":    wdaKey = "volumeUp"
-        case "volumedown":  wdaKey = "volumeDown"
-        case "power", "lock": wdaKey = "power"
-        default:            wdaKey = key
-        }
-        let body: [String: Any] = ["script": "mobile: pressButton", "args": [["name": wdaKey]]]
         let (base, sid) = try await wdaBaseURL()
+        let body: [String: Any]
+        switch key.lowercased() {
+        case "home":
+            // mobile: pressButton only supports "home" in Appium 3.x / XCUITest
+            body = ["script": "mobile: pressButton", "args": [["name": "home"]]]
+        case "volumeup":
+            body = ["script": "mobile: pressButton", "args": [["name": "volumeUp"]]]
+        case "volumedown":
+            body = ["script": "mobile: pressButton", "args": [["name": "volumeDown"]]]
+        case "power", "lock":
+            body = ["script": "mobile: pressButton", "args": [["name": "power"]]]
+        default:
+            body = ["script": "mobile: pressButton", "args": [["name": key]]]
+        }
         try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
     }
 
@@ -208,9 +222,10 @@ actor WDAController {
         case "portrait_upside_down": wdaOrientation = "UIA_DEVICE_ORIENTATION_PORTRAIT_UPSIDEDOWN"
         default:                 wdaOrientation = orientation.uppercased()
         }
-        let body = ["orientation": wdaOrientation]
+        // Appium 3.x: use mobile: setOrientation via execute/sync
+        let body: [String: Any] = ["script": "mobile: setOrientation", "args": [["orientation": wdaOrientation]]]
         let (base, sid) = try await wdaBaseURL()
-        try await postToWDA(baseURL: base, sid: sid, path: "orientation", body: body)
+        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
     }
 
     // Find element by text/label/accessibility_id, returns center coords or nil
@@ -345,8 +360,8 @@ actor WDAController {
     // Dismiss the software keyboard
     func dismissKeyboard() async throws {
         let (base, sid) = try await wdaBaseURL()
-        // WDA endpoint to dismiss keyboard
-        try await postToWDA(baseURL: base, sid: sid, path: "wda/keyboard/dismiss", body: [:])
+        // Appium 3.x: use mobile: dismissKeyboard
+        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: ["script": "mobile: dismissKeyboard", "args": []] as [String: Any])
     }
 
     func deleteSession() async {
@@ -356,6 +371,7 @@ actor WDAController {
         req.httpMethod = "DELETE"
         _ = try? await URLSession.shared.data(for: req)
         sessionId = nil
+        lastLivenessCheck = nil
     }
 
     // Takes a screenshot through the active WDA session.
@@ -374,19 +390,17 @@ actor WDAController {
 
     func launchAppViaWDA(bundleId: String) async throws {
         let (base, sid) = try await wdaBaseURL()
-        let body: [String: Any] = [
-            "bundleId": bundleId,
-            "arguments": [String](),
-            "environment": [String: String](),
-            "shouldWaitForQuiescence": false
-        ]
-        try await postToWDA(baseURL: base, sid: sid, path: "wda/apps/launch", body: body)
+        // Appium 3.x: mobile: launchApp via execute/sync
+        let body: [String: Any] = ["script": "mobile: launchApp", "args": [["bundleId": bundleId]]]
+        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
     }
 
     func terminateAppViaWDA(bundleId: String) async throws {
         let (base, sid) = try await wdaBaseURL()
         let body: [String: Any] = ["bundleId": bundleId]
-        try await postToWDA(baseURL: base, sid: sid, path: "wda/apps/terminate", body: body)
+        // Appium 3.x: mobile: terminateApp via execute/sync
+        let execBody: [String: Any] = ["script": "mobile: terminateApp", "args": [body]]
+        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: execBody)
     }
 
     private func postToWDA(baseURL: String, sid: String, path: String, body: [String: Any]) async throws {
@@ -399,6 +413,7 @@ actor WDAController {
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
             sessionId = nil  // forces recreation on next call
+            lastLivenessCheck = nil
             let msg = String(data: data, encoding: .utf8) ?? "unknown error"
             throw WDAError.requestFailed(msg)
         }
