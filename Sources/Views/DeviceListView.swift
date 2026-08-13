@@ -8,7 +8,7 @@ struct DeviceListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Simulators")
+                Text("Devices")
                     .font(.headline)
                 Spacer()
                 Button {
@@ -24,7 +24,7 @@ struct DeviceListView: View {
             Divider()
             
             if controller.devices.isEmpty {
-                Text("No simulators found")
+                Text("No devices found")
                     .foregroundStyle(.secondary)
                     .padding()
             } else {

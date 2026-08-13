@@ -192,6 +192,10 @@ actor WDAController {
     }
 
     // Press hardware key
+    // Uses "mobile: pressButton" via execute/sync for all keys — this is correct
+    // for real devices. On simulators, volume/power buttons don't exist as
+    // physical hardware, so the call may fail silently or return success while
+    // doing nothing.
     func pressKey(_ key: String) async throws {
         let (base, sid) = try await wdaBaseURL()
         let body: [String: Any]
