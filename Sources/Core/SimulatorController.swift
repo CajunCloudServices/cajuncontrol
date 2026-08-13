@@ -232,11 +232,13 @@ final class SimulatorController: ObservableObject {
     }
     
     nonisolated func launchApp(_ udid: String, bundleId: String) async throws {
-        _ = try await runSimctl(["launch", udid, bundleId])
+        let (_, code) = try await runSimctlWithExitCode(["launch", udid, bundleId])
+        if code != 0 { throw SimctlError.nonZeroExit(code, "launch failed") }
     }
     
     nonisolated func terminateApp(_ udid: String, bundleId: String) async throws {
-        _ = try await runSimctl(["terminate", udid, bundleId])
+        // code 1 = app wasn't running, that's OK
+        _ = try await runSimctlWithExitCode(["terminate", udid, bundleId])
     }
     
     nonisolated func listApps(_ udid: String) async throws -> [InstalledApp] {

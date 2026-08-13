@@ -620,6 +620,8 @@ final class LocalHTTPServer: @unchecked Sendable {
             let size = await screenSizeHandler?(udid) ?? ["width": 393, "height": 852, "scale": 3, "pixel_width": 1179, "pixel_height": 2556]
             if let json = try? JSONSerialization.data(withJSONObject: size), let str = String(data: json, encoding: .utf8) {
                 sendResponse(connection: connection, status: 200, body: str)
+            } else {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"screen size serialization failed\"}")
             }
 
         case ("POST", "home", ""):
