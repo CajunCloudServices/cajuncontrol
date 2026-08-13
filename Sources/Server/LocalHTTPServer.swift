@@ -329,8 +329,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y\"}")
                 return
             }
-            try? await doubleTapHandler?(udid, x, y)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await doubleTapHandler?(udid, x, y)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("POST", "pinch", ""):
             guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
@@ -339,8 +343,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y,scale\"}")
                 return
             }
-            try? await pinchHandler?(udid, x, y, scale)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await pinchHandler?(udid, x, y, scale)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("POST", "press_key", ""):
             guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
@@ -348,8 +356,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing key\"}")
                 return
             }
-            try? await pressKeyHandler?(udid, key)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await pressKeyHandler?(udid, key)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("POST", "orientation", ""):
             guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
@@ -357,8 +369,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing orientation\"}")
                 return
             }
-            try? await orientationHandler?(udid, orientation)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await orientationHandler?(udid, orientation)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("POST", "tap_element", ""):
             guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
@@ -474,7 +490,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await openURLHandler?(udid, url)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
             }
             
         case ("POST", "location", ""):
@@ -488,12 +504,16 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await setLocationHandler?(udid, lat, lon)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
             }
             
         case ("DELETE", "location", ""):
-            try? await clearLocationHandler?(udid)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await clearLocationHandler?(udid)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("GET", "pasteboard", ""):
             let text = (try? await pasteboardGetHandler?(udid)) ?? ""
@@ -512,8 +532,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
                 return
             }
-            try? await pasteboardSetHandler?(udid, text)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await pasteboardSetHandler?(udid, text)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("POST", "push", ""):
             guard let body = body,
@@ -527,7 +551,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await pushNotificationHandler?(udid, bundleId, payload)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
             }
             
         case ("POST", "privacy", ""):
@@ -542,7 +566,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 try await privacyHandler?(udid, action, service, bundleId)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"\(error)\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
             }
             
         case ("POST", "status_bar", ""):
@@ -551,12 +575,20 @@ final class LocalHTTPServer: @unchecked Sendable {
             let batteryState = statusBody?["battery_state"] as? String
             let batteryLevel = statusBody?["battery_level"] as? Int
             let wifiBars = statusBody?["wifi_bars"] as? Int
-            try? await setStatusBarHandler?(udid, time, batteryState, batteryLevel, wifiBars)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await setStatusBarHandler?(udid, time, batteryState, batteryLevel, wifiBars)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("DELETE", "status_bar", ""):
-            try? await clearStatusBarHandler?(udid)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await clearStatusBarHandler?(udid)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("GET", "info", ""):
             if let info = await deviceInfoHandler?(udid),
