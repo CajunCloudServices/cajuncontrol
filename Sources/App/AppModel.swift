@@ -120,6 +120,22 @@ import Observation
             try await self.wdaController(for: udid).tap(x: cx, y: cy)
             return true
         }
+        server.findTextHandler = { [weak self] udid, text in
+            guard let self else { return nil }
+            let data: Data
+            let device = await self.controller.devices.first { $0.udid == udid }
+            if device?.isSimulator == true {
+                data = try await simCtrl.screenshot(udid)
+            } else {
+                data = try await self.wdaController(for: udid).screenshotViaWDA()
+            }
+            let size = await self.poller.deviceSize
+            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
+            guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return nil }
+            let cx = match.x + match.width / 2
+            let cy = match.y + match.height / 2
+            return (x: cx, y: cy, matched: match.text)
+        }
         server.openURLHandler = { [weak self] udid, url in
             guard let self else { return }
             try await self.controller.openURL(url, udid: udid)

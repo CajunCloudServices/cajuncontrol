@@ -38,6 +38,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var findElementHandler: (@Sendable (_ udid: String, _ text: String) async throws -> (Int, Int, Int, Int)?)?
     var ocrHandler: (@Sendable (_ udid: String) async throws -> [OCRElement])?
     var tapTextHandler: (@Sendable (_ udid: String, _ text: String) async throws -> Bool)?
+    var findTextHandler: (@Sendable (_ udid: String, _ text: String) async throws -> (x: Int, y: Int, matched: String)?)?
     var wdaScreenshotHandler: (@Sendable (_ udid: String) async throws -> Data)?
     var homeButtonHandler: (@Sendable (_ udid: String) async throws -> Void)?
     var dismissKeyboardHandler: (@Sendable (_ udid: String) async throws -> Void)?
@@ -548,6 +549,28 @@ final class LocalHTTPServer: @unchecked Sendable {
                             body: found == true ? "{\"success\":true}" : "{\"error\":\"text not found on screen\"}")
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"tap text failed: \(error.localizedDescription)\"}")
+            }
+            
+        case ("POST", "find_text", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let text = json["text"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
+                return
+            }
+            do {
+                guard let (x, y, matched) = try await findTextHandler?(udid, text) else {
+                    sendResponse(connection: connection, status: 200, body: "{\"found\":false}")
+                    return
+                }
+                let payload: [String: Any] = ["found": true, "x": x, "y": y, "matched": matched]
+                if let data = try? JSONSerialization.data(withJSONObject: payload),
+                   let body = String(data: data, encoding: .utf8) {
+                    sendResponse(connection: connection, status: 200, body: body)
+                } else {
+                    sendResponse(connection: connection, status: 500, body: "{\"error\":\"encoding failed\"}")
+                }
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"find text failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "wait_stable", ""):

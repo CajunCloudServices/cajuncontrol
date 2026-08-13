@@ -26,6 +26,7 @@ case "$CMD" in
   tap)           curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
   tap_element)   curl -s -X POST "$BASE/devices/$DEVICE/tap_element" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   tap_text)      curl -s -X POST "$BASE/devices/$DEVICE/tap_text" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  find_text)     curl -s -X POST "$BASE/devices/$DEVICE/find_text" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   type)          curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   swipe)         curl -s -X POST "$BASE/devices/$DEVICE/swipe" -H 'Content-Type: application/json' -d "{\"from_x\":$1,\"from_y\":$2,\"to_x\":$3,\"to_y\":$4,\"duration_ms\":${5:-300}}" ;;
   scroll)        curl -s -X POST "$BASE/devices/$DEVICE/scroll" -H 'Content-Type: application/json' -d "{\"direction\":$(json_str "${1:-down}")}" ;;
@@ -66,6 +67,7 @@ case "$CMD" in
     echo ""
     echo "Capture:   screenshot [file]  |  ocr  |  ui_tree  |  find <text>"
     echo "Touch:     tap x y  |  tap_element text  |  tap_text text (OCR-based)"
+    echo "           find_text text (locate only, no tap)"
     echo "           swipe fx fy tx ty [ms]  |  scroll up|down|left|right"
     echo "           long_press x y [ms]  |  double_tap x y  |  pinch x y scale"
     echo "Navigate:  home  |  shake  |  open_url url  |  launch bundle_id  |  kill bundle_id"

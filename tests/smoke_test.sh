@@ -76,17 +76,25 @@ else
     fail "home button failed → HTTP $code"
 fi
 
-# --- Test 6: assert_exists with short timeout (timeout, don't crash) -----------
+# --- Test 6: assert_gone — element that definitely does not exist returns 404 ----
 TEXT="__SMOKE_NONEXISTENT_$(date +%s)__"
 code=$(curl -s -o "$TMPDIR_C/assert.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/assert_exists" \
     -H 'Content-Type: application/json' -d "{\"text\":\"$TEXT\",\"timeout_ms\":100}")
 if [ "$code" = "404" ]; then
-    pass "assert_exists timed out cleanly (HTTP $code, server still alive)"
+    pass "assert_gone: nonexistent element returns HTTP 404 (server still alive)"
 else
-    fail "assert_exists expected HTTP 404 timeout, got $code"
+    fail "assert_gone: expected HTTP 404 for nonexistent element, got $code"
 fi
 
-# --- Test 7: wait_stable ---------------------------------------------------------
+# --- Test 7: battery endpoint returns JSON with level ------------------------------
+code=$(curl -s -o "$TMPDIR_C/battery.json" -w '%{http_code}' "$BASE/devices/$DEVICE/battery")
+if [ "$code" = "200" ] && python3 -c "import json; d=json.load(open('$TMPDIR_C/battery.json')); assert 'level' in d" 2>/dev/null; then
+    pass "battery endpoint returned JSON with level (HTTP $code: $(tr -d '\n' < "$TMPDIR_C/battery.json"))"
+else
+    fail "battery endpoint did not return JSON with level (HTTP $code)"
+fi
+
+# --- Test 8: wait_stable ---------------------------------------------------------
 code=$(curl -s -o "$TMPDIR_C/stable.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/wait_stable" \
     -H 'Content-Type: application/json' -d '{"timeout_ms":2000}')
 if [ "$code" = "200" ] && python3 -c "import json; json.load(open('$TMPDIR_C/stable.json'))" 2>/dev/null; then
@@ -95,7 +103,7 @@ else
     fail "wait_stable failed → HTTP $code"
 fi
 
-# --- Test 8: cajunctl works ------------------------------------------------------
+# --- Test 9: cajunctl works ------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CAJUNCTL="$SCRIPT_DIR/../cajunctl"
 if [ ! -x "$CAJUNCTL" ]; then
