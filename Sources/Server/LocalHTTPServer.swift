@@ -136,6 +136,7 @@ final class LocalHTTPServer: @unchecked Sendable {
         
         // GET /devices
         if method == "GET" && path == "/devices" {
+            // Guard against concurrent refreshes — isRefreshing checked inside refresh()
             await ctrl?.refresh()
             let devices = await ctrl?.devices ?? []
             let json = try? JSONEncoder().encode(devices)
@@ -411,11 +412,15 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing text\"}")
                 return
             }
-            if let result = try? await findElementHandler?(udid, text) as? (Int, Int, Int, Int) {
-                let json = "{\"found\":true,\"x\":\(result.0),\"y\":\(result.1),\"width\":\(result.2),\"height\":\(result.3)}"
-                sendResponse(connection: connection, status: 200, body: json)
-            } else {
-                sendResponse(connection: connection, status: 200, body: "{\"found\":false}")
+            do {
+                if let result = try await findElementHandler?(udid, text) as? (Int, Int, Int, Int) {
+                    let json = "{\"found\":true,\"x\":\(result.0),\"y\":\(result.1),\"width\":\(result.2),\"height\":\(result.3)}"
+                    sendResponse(connection: connection, status: 200, body: json)
+                } else {
+                    sendResponse(connection: connection, status: 200, body: "{\"found\":false}")
+                }
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"element search failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "scroll_to", ""):
@@ -695,7 +700,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 guard let ctrl else { break }
                 data = try? await ctrl.screenshot(udid)
             }
-            guard let data else { break }
+            guard let data else { try? await Task.sleep(nanoseconds: 300_000_000); continue }
             if let prev = prevData {
                 let diff = pixelDiffPercent(prev, data)
                 if diff < thresholdPercent { return true }

@@ -56,6 +56,7 @@ final class SimulatorController: ObservableObject {
     }
     
     func refresh() async {
+        guard !isRefreshing else { return }  // prevent concurrent xctrace processes
         isRefreshing = true
         defer { isRefreshing = false }
         do {

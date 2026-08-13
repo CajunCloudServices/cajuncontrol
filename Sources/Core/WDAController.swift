@@ -69,7 +69,7 @@ actor WDAController {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        req.timeoutInterval = 120  // WDA can take time to build/launch
+        req.timeoutInterval = 30  // Keep short — WDA is pre-installed (usePrebuiltWDA:true)
 
         do {
             let (data, _) = try await URLSession.shared.data(for: req)
@@ -290,9 +290,18 @@ actor WDAController {
         case "right": (fx, fy, tx, ty) = (30, 50, 70, 50)
         default:      (fx, fy, tx, ty) = (50, 65, 50, 35)   // down
         }
-        // Resolve percent → logical points using a rough default screen size
-        // (accurate enough for scroll direction; exact coords don't matter for pagination)
-        let screenW = 390, screenH = 844
+        // Get actual window size from WDA for accurate scroll coordinates
+        var screenW = 390, screenH = 844  // fallback
+        let (base, sid) = try await wdaBaseURL()
+        if let sizeUrl = URL(string: "\(base)/session/\(sid)/window/size") {
+            var req = URLRequest(url: sizeUrl); req.timeoutInterval = 5
+            if let (sizeData, _) = try? await URLSession.shared.data(for: req),
+               let sizeJson = try? JSONSerialization.jsonObject(with: sizeData) as? [String: Any],
+               let val = sizeJson["value"] as? [String: Any],
+               let w = val["width"] as? Double, let h = val["height"] as? Double {
+                screenW = Int(w); screenH = Int(h)
+            }
+        }
         let sfx = fx * screenW / 100, sfy = fy * screenH / 100
         let stx = tx * screenW / 100, sty = ty * screenH / 100
 
