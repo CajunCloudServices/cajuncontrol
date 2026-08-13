@@ -26,8 +26,9 @@ required and no mouse cursor is moved.
 4. [Run](#run)
 5. [Real device setup (one-time)](#real-device-setup-one-time)
 6. [cajunctl CLI](#cajunctl-cli)
-7. [HTTP API reference](#http-api-reference)
-8. [Troubleshooting](#troubleshooting)
+7. [Agent quickstart](#agent-quickstart)
+8. [HTTP API reference](#http-api-reference)
+9. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -254,21 +255,31 @@ export CAJUN_DEVICE=<UDID>
 | `double_tap x y` | Double-tap | `./cajunctl double_tap 100 200` |
 | `long_press x y [ms]` | Long press (default 1000ms) | `./cajunctl long_press 100 200 1500` |
 | `swipe fx fy tx ty [ms]` | Swipe from (fx,fy) to (tx,ty), default 300ms | `./cajunctl swipe 100 500 300 500` |
+| `scroll direction` | Scroll the screen (up/down/left/right, default down) | `./cajunctl scroll down` |
+| `pinch x y scale` | Two-finger pinch (scale < 1 zooms out) | `./cajunctl pinch 195 422 0.5` |
 | `type text` | Type text into the focused field | `./cajunctl type "hello world"` |
 | `tap_element text` | Find element by label and tap its center | `./cajunctl tap_element "Settings"` |
 | `tap_text text` | OCR-find text on screen and tap it | `./cajunctl tap_text "Sign In"` |
+| `find_text text` | OCR-find text, return coords without tapping | `./cajunctl find_text "Submit"` |
 | `home` | Press the home button | `./cajunctl home` |
+| `shake` | Shake the device | `./cajunctl shake` |
 | `launch bundle_id` | Launch an app | `./cajunctl launch com.apple.mobilesafari` |
 | `kill bundle_id` | Terminate an app | `./cajunctl kill com.apple.mobilesafari` |
 | `ocr` | Return all OCR text found on screen | `./cajunctl ocr` |
 | `ui_tree` | Print the accessibility XML tree | `./cajunctl ui_tree` |
 | `open_url url` | Open a URL | `./cajunctl open_url "https://example.com"` |
 | `location lat lon` | Simulate location | `./cajunctl location 37.33 -122.03` |
-| `pasteboard text` | Set clipboard text | `./cajunctl pasteboard "copied"` |
+| `pasteboard [text]` | Read (no arg) or set clipboard text | `./cajunctl pasteboard "copied"` |
 | `assert_exists text [ms]` | Wait for text to appear (default 5000ms) | `./cajunctl assert_exists "OK"` |
+| `assert_gone text [ms]` | Wait for text to disappear (default 3000ms) | `./cajunctl assert_gone "Loading"` |
 | `wait_stable` | Wait for the screen to stop changing (5s) | `./cajunctl wait_stable` |
+| `scroll_to text [direction]` | Scroll until text is visible | `./cajunctl scroll_to "Wi-Fi" down` |
+| `find text` | Find element bounds by label | `./cajunctl find "Submit"` |
 | `battery` | Battery level/state via WDA | `./cajunctl battery` |
 | `screen_size` | Logical screen dimensions | `./cajunctl screen_size` |
+| `status_bar` | Override status bar for screenshots | `./cajunctl status_bar` |
+| `push bundle [msg]` | Send a test push notification | `./cajunctl push com.example.app "Hello"` |
+| `device` | Device info | `./cajunctl device` |
 
 Examples:
 
@@ -280,6 +291,59 @@ Examples:
 ./cajunctl screenshot /tmp/home.png
 ./cajunctl tap_text "Allow"
 ```
+
+---
+
+## Agent quickstart
+
+The 10 commands an AI agent reaches for most. Run `./cajunctl devices` first to confirm
+what's available, then use this loop: look → decide → act → verify.
+
+```bash
+# 1. See what's connected (before anything else)
+./cajunctl devices
+
+# 2. Look at the screen — screenshot is the agent's "eyes"
+./cajunctl screenshot /tmp/step1.png
+
+# 3. Read the text on screen when the UI tree is empty (lazy-loaded views, custom-drawn)
+./cajunctl ocr
+
+# 4. Tap something by its visible text (OCR fallback when there's no accessibility label)
+./cajunctl tap_text "Sign In"
+
+# 5. Tap an accessibility element by label (prefer this over tap_text when it works)
+./cajunctl tap_element "Get Started"
+
+# 6. Type into the focused field
+./cajunctl type "testuser@example.com"
+
+# 7. Wait for the app to finish loading before interacting (gates flaky timing)
+./cajunctl assert_exists "Welcome" 8000
+
+# 8. Confirm the screen stopped animating before screenshotting for evidence
+./cajunctl wait_stable
+
+# 9. Launch or switch to an app by bundle ID
+./cajunctl launch com.apple.Preferences
+
+# 10. Verify the result and capture proof
+./cajunctl assert_gone "Loading..."
+./cajunctl screenshot /tmp/result.png
+```
+
+Conventions agents should follow:
+
+- **Target device:** export `CAJUN_DEVICE=<UDID>` to pin a specific phone/simulator; the
+  default picks the first booted simulator.
+- **Wait before asserting:** after a tap/navigation, always `assert_exists` or
+  `wait_stable` before reading the screen — UI is async.
+- **Prefer `tap_element` → `tap_text` → `tap x y`** in that order. Coordinates are a
+  last resort (they break on rotation and device size differences).
+- **`find_text` vs `tap_text`:** use `find_text` when you need a location without acting
+  on it (e.g. check a label spelling first), `tap_text` when you want to tap.
+- **Screenshot for evidence:** capture `/tmp/cajun_screenshot.png` after each significant
+  step so failures are debuggable.
 
 ---
 
@@ -393,6 +457,19 @@ Not implemented — returns `501`. Poll `GET /screenshot` instead.
 {"error":"MJPEG streaming not implemented — poll GET /screenshot instead"}
 ```
 
+#### `GET /devices/{udid}/screenshot/diff`
+Animation/motion detector: takes two screenshots ~500ms apart and reports how much the
+screen changed between them. Useful for detecting spinners, transitions, or settling.
+`stable` is `true` when the diff is below `2.0%`.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/screenshot/diff
+```
+
+```json
+{"diff_percent": 0.3, "stable": true}
+```
+
 #### `POST /devices/{udid}/tap`
 Tap at pixel/logical coordinates. Accepts integer or float (truncated).
 
@@ -472,11 +549,47 @@ Press the home button (same as `press_key` with `home`).
 curl -s -X POST http://127.0.0.1:7070/devices/$UDID/home -H 'Content-Type: application/json' -d '{}'
 ```
 
+#### `POST /devices/{udid}/shake`
+Shake the device (via WDA `mobile: shake`). Use to trigger iOS shake-to-undo or similar.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/shake -H 'Content-Type: application/json' -d '{}'
+```
+
+```json
+{"success":true}
+```
+
 #### `POST /devices/{udid}/keyboard/dismiss`
 Dismiss the software keyboard.
 
 ```bash
 curl -s -X POST http://127.0.0.1:7070/devices/$UDID/keyboard/dismiss
+```
+
+#### `POST /devices/{udid}/keyboard`
+Press a special keyboard key. Supported keys: `return`/`enter`, `tab`, `delete`, `escape`.
+Maps each key to its WebDriver unicode code point and types it into the focused field.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/keyboard \
+  -H 'Content-Type: application/json' -d '{"key":"return"}'
+```
+
+```json
+{"success":true}
+```
+
+#### `POST /devices/{udid}/alert/{accept|deny|dismiss}`
+Handle a system alert. `accept` taps "OK", `deny` taps "Don't Allow", `dismiss` taps the
+default button. Taps only if the button is found; safe to call when no alert is present.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/alert/accept
+```
+
+```json
+{"success":true}
 ```
 
 ### Elements, UI tree & assertions
@@ -541,6 +654,19 @@ Not found:
 
 ```json
 {"error":"element not found"}
+```
+
+#### `POST /devices/{udid}/scroll`
+Scroll the screen by a fixed amount in a direction. `direction` options: `up`, `down`,
+`left`, `right`. Convenience for "keep scrolling until you find it" loops.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/scroll \
+  -H 'Content-Type: application/json' -d '{"direction":"down"}'
+```
+
+```json
+{"success":true}
 ```
 
 #### `POST /devices/{udid}/assert_exists`
@@ -613,6 +739,25 @@ Not found (`404`):
 
 ```json
 {"error":"text not found on screen"}
+```
+
+#### `POST /devices/{udid}/find_text`
+OCR-find text on screen and return its center coordinates **without** tapping. Returns the
+matched text too, which is handy for verifying spelling/casing before acting on it.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/find_text \
+  -H 'Content-Type: application/json' -d '{"text":"Submit"}'
+```
+
+```json
+{"found":true,"x":196,"y":600,"matched":"Submit"}
+```
+
+Not found:
+
+```json
+{"found":false}
 ```
 
 #### `POST /devices/{udid}/wait_stable`
