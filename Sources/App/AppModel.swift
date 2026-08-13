@@ -157,16 +157,9 @@ import Observation
             return await self.controller.deviceInfo(udid: udid)
         }
         server.screenSizeHandler = { [weak self] udid in
-            guard let self else { return [:] }
-            let size = await self.poller.deviceSize
-            let scale: CGFloat = size.width > 400 ? 3 : 2
-            return [
-                "width": Int(size.width),
-                "height": Int(size.height),
-                "scale": Int(scale),
-                "pixel_width": Int(size.width * scale),
-                "pixel_height": Int(size.height * scale)
-            ]
+            guard let self else { throw WDAError.sessionFailed }
+            let sz = try await self.wdaController(for: udid).getScreenSize()
+            return (sz.width, sz.height)
         }
         server.wdaScreenshotHandler = { [weak self] udid in
             guard let self else { throw CajunError.screenshotFailed }
@@ -198,6 +191,10 @@ import Observation
             } else {
                 return try await self.wdaController(for: udid).screenshotViaWDA()
             }
+        }
+        server.batteryHandler = { [weak self] udid in
+            guard let self else { return ["level": -1, "state": 0] }
+            return try await self.wdaController(for: udid).getBatteryInfo()
         }
         server.homeButtonHandler = { [weak self] udid in
             guard let self else { return }
@@ -247,6 +244,7 @@ import Observation
         if let prev = selectedDevice, prev.udid != device.udid {
             let prevController = wdaControllers[prev.udid]
             Task { await prevController?.deleteSession() }
+            wdaControllers.removeValue(forKey: prev.udid)
         }
         selectedDevice = device
         if device.isBooted {
@@ -263,5 +261,12 @@ import Observation
             poller.screenshotProvider = nil
             poller.stopPolling()
         }
+    }
+
+    func clearAllSessions() {
+        for controller in wdaControllers.values {
+            Task { await controller.deleteSession() }
+        }
+        wdaControllers.removeAll()
     }
 }

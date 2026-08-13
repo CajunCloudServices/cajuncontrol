@@ -23,7 +23,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var setStatusBarHandler: (@Sendable (_ udid: String, _ time: String?, _ batteryState: String?, _ batteryLevel: Int?, _ wifiBars: Int?) async throws -> Void)?
     var clearStatusBarHandler: (@Sendable (_ udid: String) async throws -> Void)?
     var deviceInfoHandler: (@Sendable (_ udid: String) async -> [String: String]?)?
-    var screenSizeHandler: (@Sendable (_ udid: String) async -> [String: Any])?
+    var screenSizeHandler: (@Sendable (_ udid: String) async throws -> (Int, Int))?
     var wdaStatusHandler: (@Sendable (_ udid: String) async -> [String: Any])?
     var longPressHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int, _ durationMs: Int) async throws -> Void)?
     var doubleTapHandler: (@Sendable (_ udid: String, _ x: Int, _ y: Int) async throws -> Void)?
@@ -45,6 +45,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var terminateAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
     var waitStableScreenshotProvider: (@Sendable (_ udid: String) async throws -> Data)?
     var listRealDeviceAppsHandler: (@Sendable (_ udid: String) async throws -> [InstalledApp])?
+    var batteryHandler: (@Sendable (_ udid: String) async throws -> [String: Any])?
     
     func start() throws {
         let params = NWParameters.tcp
@@ -648,11 +649,28 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
 
         case ("GET", "screen_size", ""):
-            let size = await screenSizeHandler?(udid) ?? ["width": 393, "height": 852, "scale": 3, "pixel_width": 1179, "pixel_height": 2556]
-            if let json = try? JSONSerialization.data(withJSONObject: size), let str = String(data: json, encoding: .utf8) {
-                sendResponse(connection: connection, status: 200, body: str)
-            } else {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"screen size serialization failed\"}")
+            do {
+                if let sz = try await screenSizeHandler?(udid) {
+                    sendResponse(connection: connection, status: 200,
+                                body: "{\"width\":\(sz.0),\"height\":\(sz.1),\"success\":true}")
+                } else {
+                    sendResponse(connection: connection, status: 503, body: "{\"error\":\"not available\"}")
+                }
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"screen size failed\"}")
+            }
+
+        case ("GET", "battery", ""):
+            do {
+                if let info = try await batteryHandler?(udid),
+                   let json = try? JSONSerialization.data(withJSONObject: info),
+                   let str = String(data: json, encoding: .utf8) {
+                    sendResponse(connection: connection, status: 200, body: str)
+                } else {
+                    sendResponse(connection: connection, status: 503, body: "{\"error\":\"not available\"}")
+                }
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"battery info failed\"}")
             }
 
         case ("POST", "home", ""):

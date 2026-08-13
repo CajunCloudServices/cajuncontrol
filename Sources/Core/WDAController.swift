@@ -98,6 +98,19 @@ actor WDAController {
         return ("http://localhost:\(appiumPort)", sid)
     }
 
+    func getScreenSize() async throws -> (width: Int, height: Int) {
+        let (base, sid) = try await wdaBaseURL()
+        var req = URLRequest(url: URL(string: "\(base)/session/\(sid)/window/size")!)
+        req.timeoutInterval = 10
+        let (data, _) = try await URLSession.shared.data(for: req)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let val = json["value"] as? [String: Any],
+              let w = val["width"] as? Double, let h = val["height"] as? Double else {
+            throw WDAError.requestFailed("window/size failed")
+        }
+        return (Int(w), Int(h))
+    }
+
     func tap(x: Int, y: Int) async throws {
         let (base, sid) = try await wdaBaseURL()
         try await postToWDA(baseURL: base, sid: sid, path: "actions", body: tapBody(x: x, y: y))
@@ -428,6 +441,34 @@ actor WDAController {
         // Appium 3.x: mobile: terminateApp via execute/sync
         let execBody: [String: Any] = ["script": "mobile: terminateApp", "args": [body]]
         try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: execBody)
+    }
+
+    // Executes a WDA script (e.g. "mobile: batteryInfo") via execute/sync and
+    // returns the decoded "value" field from the response.
+    func executeScript(_ script: String, args: [Any] = []) async throws -> Any? {
+        let (base, sid) = try await wdaBaseURL()
+        let body: [String: Any] = ["script": script, "args": args]
+        let url = URL(string: "\(base)/session/\(sid)/execute/sync")!
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        req.timeoutInterval = 10
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw WDAError.requestFailed("executeScript failed")
+        }
+        return json["value"]
+    }
+
+    // Returns battery info from WDA: {"level": 0.85, "state": 2}
+    // state: 1=unplugged, 2=charging, 3=full. Falls back to level -1/state 0 on failure.
+    func getBatteryInfo() async throws -> [String: Any] {
+        guard let result = try await executeScript("mobile: batteryInfo") as? [String: Any] else {
+            return ["level": -1, "state": 0]
+        }
+        return result
     }
 
     private func postToWDA(baseURL: String, sid: String, path: String, body: [String: Any]) async throws {

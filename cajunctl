@@ -28,6 +28,7 @@ case "$CMD" in
   open_url)      curl -s -X POST "$BASE/devices/$DEVICE/open_url" -H 'Content-Type: application/json' -d "{\"url\":$(json_str "$1")}" ;;
   location)      curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
   pasteboard)    curl -s -X POST "$BASE/devices/$DEVICE/pasteboard" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
+  screen_size)   curl -s "$BASE/devices/$DEVICE/screen_size" ;;
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
   wait_stable)   curl -s -X POST "$BASE/devices/$DEVICE/wait_stable" -H 'Content-Type: application/json' -d '{"timeout_ms":5000}' ;;
   status)        curl -s "$BASE/status" ;;
@@ -41,6 +42,6 @@ case "$CMD" in
     echo "          swipe fx fy tx ty [ms] | long_press x y [ms] | double_tap x y"
     echo "          type text | home | launch bundle_id | kill bundle_id"
     echo "          ocr | ui_tree | open_url url | location lat lon | pasteboard text"
-    echo "          assert_exists text [ms] | wait_stable | status | version | devices"
+    echo "          assert_exists text [ms] | wait_stable | screen_size | status | version | devices"
     exit 1 ;;
 esac
