@@ -150,12 +150,20 @@ final class LocalHTTPServer: @unchecked Sendable {
         
         switch (method, action, subAction) {
         case ("POST", "boot", ""):
-            try? await ctrl?.boot(udid)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
-            
+            do {
+                try await ctrl?.boot(udid)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
+
         case ("POST", "shutdown", ""):
-            try? await ctrl?.shutdown(udid)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await ctrl?.shutdown(udid)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("GET", "screenshot", ""):
             guard let ctrl = ctrl else {
@@ -308,8 +316,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                 return
             }
             let dur = json["duration_ms"] as? Int ?? 1000
-            try? await longPressHandler?(udid, x, y, dur)
-            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            do {
+                try await longPressHandler?(udid, x, y, dur)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
+            }
             
         case ("POST", "double_tap", ""):
             guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
