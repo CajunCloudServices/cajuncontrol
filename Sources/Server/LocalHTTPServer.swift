@@ -173,6 +173,10 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
             }
             
+        case ("GET", "screenshot", "stream"):
+            sendResponse(connection: connection, status: 501,
+                        body: "{\"error\":\"MJPEG streaming not implemented — poll GET /screenshot instead\"}")
+
         case ("GET", "screenshot", ""):
             guard let ctrl = ctrl else {
                 sendResponse(connection: connection, status: 503, body: "{\"error\":\"controller not ready\"}")

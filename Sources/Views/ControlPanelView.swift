@@ -127,6 +127,7 @@ struct ControlPanelView: View {
                 req.httpMethod = "POST"
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 req.httpBody = "{\"bundle_id\":\"\(bundleId)\"}".data(using: .utf8)
+                req.timeoutInterval = 10
                 let (data, _) = try await URLSession.shared.data(for: req)
                 if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any], j["success"] != nil {
                     statusMsg = "Launched \(bundleId)"
@@ -149,6 +150,7 @@ struct ControlPanelView: View {
                 req.httpMethod = "POST"
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 req.httpBody = "{\"bundle_id\":\"\(bundleId)\"}".data(using: .utf8)
+                req.timeoutInterval = 10
                 _ = try await URLSession.shared.data(for: req)
                 statusMsg = "Killed \(bundleId)"
             } catch {

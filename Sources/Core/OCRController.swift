@@ -16,7 +16,9 @@ final class OCRController: Sendable {
     // imageWidth/imageHeight are the PIXEL dimensions of the screenshot
     // deviceWidth/deviceHeight are the LOGICAL point dimensions
     func recognize(imageData: Data, deviceWidth: Int, deviceHeight: Int) async throws -> [OCRElement] {
-        guard let cgImage = NSImage(data: imageData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        // Use CGImageSource (thread-safe) instead of NSImage (AppKit, main-thread only)
+        guard let src = CGImageSourceCreateWithData(imageData as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
             return []
         }
         let pixelW = cgImage.width
