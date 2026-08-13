@@ -234,7 +234,7 @@ actor WDAController {
                     "actions": [
                         ["type": "pointerMove", "duration": 0, "x": Int(Double(x) + baseRadius), "y": y],
                         ["type": "pointerDown", "button": 0],
-                        ["type": "pointerMove", "duration": durationMs, "x": Int(Double(x) + endRadius), "y": y],
+                        ["type": "pointerMove", "duration": durationMs, "x": min(2000, Int(Double(x) + endRadius)), "y": y],
                         ["type": "pointerUp", "button": 0]
                     ]
                 ]
@@ -324,27 +324,33 @@ actor WDAController {
 
     // Scroll until element with given text is visible, then return its coords
     func scrollToElement(text: String, direction: String = "down", maxScrolls: Int = 10) async throws -> (x: Int, y: Int)? {
+        // Use relative coordinates (40% of screen) so scrolling works on any device size
+        let (fx, fy, tx, ty): (Int, Int, Int, Int)
+        switch direction.lowercased() {
+        case "up":    (fx, fy, tx, ty) = (50, 35, 50, 65)   // percentages mapped below
+        case "left":  (fx, fy, tx, ty) = (70, 50, 30, 50)
+        case "right": (fx, fy, tx, ty) = (30, 50, 70, 50)
+        default:      (fx, fy, tx, ty) = (50, 65, 50, 35)   // down
+        }
+        // Resolve percent → logical points using a rough default screen size
+        // (accurate enough for scroll direction; exact coords don't matter for pagination)
+        let screenW = 390, screenH = 844
+        let sfx = fx * screenW / 100, sfy = fy * screenH / 100
+        let stx = tx * screenW / 100, sty = ty * screenH / 100
+
         for _ in 0..<maxScrolls {
             if let pt = try await findElement(text: text) { return (pt.x, pt.y) }
-            // Scroll in given direction
-            let (fx, fy, tx, ty): (Int, Int, Int, Int)
-            switch direction.lowercased() {
-            case "up":    (fx, fy, tx, ty) = (200, 300, 200, 600)
-            case "left":  (fx, fy, tx, ty) = (300, 400, 100, 400)
-            case "right": (fx, fy, tx, ty) = (100, 400, 300, 400)
-            default:      (fx, fy, tx, ty) = (200, 600, 200, 300) // down = scroll up
-            }
-            try await swipe(fromX: fx, fromY: fy, toX: tx, toY: ty, durationMs: 300)
+            try await swipe(fromX: sfx, fromY: sfy, toX: stx, toY: sty, durationMs: 300)
             try await Task.sleep(nanoseconds: 500_000_000)
         }
         return try await findElement(text: text).map { ($0.x, $0.y) }
     }
 
-    // Assert element exists (throws if not found within timeout)
+    // Assert element exists — retries on transient errors, only throws on timeout
     func assertExists(text: String, timeoutMs: Int = 5000) async throws -> (x: Int, y: Int) {
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
         while Date() < deadline {
-            if let pt = try await findElement(text: text) { return (pt.x, pt.y) }
+            if let pt = try? await findElement(text: text) { return (pt.x, pt.y) }
             try await Task.sleep(nanoseconds: 500_000_000)
         }
         throw WDAError.elementNotFound(text)

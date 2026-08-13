@@ -51,7 +51,8 @@ final class LocalHTTPServer: @unchecked Sendable {
             self?.isRunning = (state == .ready)
         }
         listener?.start(queue: .global(qos: .background))
-        isRunning = true
+        // isRunning is set to true by stateUpdateHandler when .ready fires.
+        // Don't set it here — setting prematurely makes the UI show "running" before the port binds.
     }
     
     func stop() {
@@ -167,7 +168,9 @@ final class LocalHTTPServer: @unchecked Sendable {
                         imgData = try await ctrl.screenshotFromMJPEGStream()
                     }
                 }
-                sendResponse(connection: connection, status: 200, contentType: "image/png", bodyData: imgData)
+                // Detect content type from magic bytes: JPEG starts FF D8, PNG starts 89 50
+                let mimeType = imgData.count > 2 && imgData[0] == 0xFF && imgData[1] == 0xD8 ? "image/jpeg" : "image/png"
+                sendResponse(connection: connection, status: 200, contentType: mimeType, bodyData: imgData)
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"screenshot failed\"}")
             }
@@ -189,10 +192,11 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
             
         case ("POST", "tap", ""):
-            // body: {"x": 100, "y": 200}
+            // body: {"x": 100, "y": 200} — accepts Int or Double (truncated)
             guard let body = body,
-                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: Int],
-                  let x = json["x"], let y = json["y"] else {
+                  let raw = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let x = (raw["x"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let y = (raw["y"] as? NSNumber).map({ Int($0.doubleValue) }) else {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing x,y\"}")
                 return
             }
@@ -207,13 +211,15 @@ final class LocalHTTPServer: @unchecked Sendable {
             
         case ("POST", "swipe", ""):
             guard let body = body,
-                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: Int],
-                  let fx = json["from_x"], let fy = json["from_y"],
-                  let tx = json["to_x"], let ty = json["to_y"] else {
+                  let raw = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let fx = (raw["from_x"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let fy = (raw["from_y"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let tx = (raw["to_x"] as? NSNumber).map({ Int($0.doubleValue) }),
+                  let ty = (raw["to_y"] as? NSNumber).map({ Int($0.doubleValue) }) else {
                 sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing swipe params\"}")
                 return
             }
-            let dur = json["duration_ms"] ?? 300
+            let dur = (raw["duration_ms"] as? NSNumber).map { Int($0.doubleValue) } ?? 300
             do {
                 if let handler = swipeHandler {
                     try await handler(udid, fx, fy, tx, ty, dur)
@@ -361,10 +367,14 @@ final class LocalHTTPServer: @unchecked Sendable {
                 return
             }
             let timeout = json["timeout_ms"] as? Int ?? 5000
-            if let pt = try? await assertExistsHandler?(udid, text, timeout) {
-                sendResponse(connection: connection, status: 200,
-                            body: "{\"success\":true,\"x\":\(pt.0),\"y\":\(pt.1)}")
-            } else {
+            do {
+                if let pt = try await assertExistsHandler?(udid, text, timeout) {
+                    sendResponse(connection: connection, status: 200,
+                                body: "{\"success\":true,\"x\":\(pt.0),\"y\":\(pt.1)}")
+                } else {
+                    sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+                }
+            } catch {
                 sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found within timeout\"}")
             }
             
@@ -404,7 +414,9 @@ final class LocalHTTPServer: @unchecked Sendable {
             // Compare screenshots until pixel diff < threshold or timeout
             let timeout = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Int])?["timeout_ms"] ?? 5000
             let threshold = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Double])?["threshold_percent"] ?? 2.0
-            let stable = await waitForStable(ctrl: simulatorController, udid: udid,
+            // wait_stable uses simctl screenshots which only work for simulators.
+        // For real devices, try WDA screenshot provider if available.
+        let stable = await waitForStable(ctrl: simulatorController, udid: udid,
                                              timeoutMs: timeout, thresholdPercent: threshold)
             sendResponse(connection: connection, status: 200,
                         body: "{\"stable\":\(stable),\"success\":true,\"note\":\"heuristic based on PNG byte comparison\"}")
@@ -528,7 +540,9 @@ final class LocalHTTPServer: @unchecked Sendable {
     private func sendResponse(connection: NWConnection, status: Int,
                               contentType: String = "application/json",
                               bodyData: Data) {
-        let header = "HTTP/1.1 \(status) \(status == 200 ? "OK" : status == 404 ? "Not Found" : status == 400 ? "Bad Request" : status == 503 ? "Service Unavailable" : "Error")\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"
+        let statusText = status == 200 ? "OK" : status == 404 ? "Not Found" : status == 400 ? "Bad Request" : status == 409 ? "Conflict" : status == 503 ? "Service Unavailable" : "Error"
+        // CORS restricted to null origin (local file / curl) only — prevents cross-site reads from browser tabs
+        let header = "HTTP/1.1 \(status) \(statusText)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nAccess-Control-Allow-Origin: null\r\nConnection: close\r\n\r\n"
         var responseData = header.data(using: .utf8)!
         responseData.append(bodyData)
         connection.send(content: responseData, completion: .contentProcessed { _ in

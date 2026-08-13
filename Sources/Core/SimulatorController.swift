@@ -111,8 +111,9 @@ final class SimulatorController: ObservableObject {
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 let output = String(data: data, encoding: .utf8) ?? ""
                 var devices: [SimDevice] = []
+                // Non-greedy group 1 so device names containing '(' are parsed correctly
                 let regex = try? NSRegularExpression(
-                    pattern: #"^(.*)\s+\(([^)]+)\)\s+\(([^)]+)\)$"#
+                    pattern: #"^(.*?)\s+\(([^)]+)\)\s+\(([^)]+)\)$"#
                 )
                 for rawLine in output.components(separatedBy: "\n") {
                     let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -262,7 +263,9 @@ final class SimulatorController: ObservableObject {
             do {
                 try simProc.run()
                 try plutilProc.run()
-                simProc.waitUntilExit()
+                // Do NOT call simProc.waitUntilExit() here — it blocks the continuation
+                // thread and can deadlock if plutil's output pipe fills before simProc exits.
+                // plutil's terminationHandler fires after it drains simPipe, which lets simProc exit naturally.
             } catch {
                 cont.resume(throwing: error)
             }

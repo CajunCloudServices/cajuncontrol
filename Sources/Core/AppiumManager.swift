@@ -5,19 +5,27 @@ import Foundation
 final class AppiumManager: Sendable {
     static let shared = AppiumManager()
     private let port = 4723
-    
-    // Check if Appium is responsive; if not, start it.
+
     func ensureRunning() async {
-        guard !isResponding() else { return }
+        guard !(await isRespondingAsync()) else { return }
         startProcess()
-        // Wait up to 10s for it to respond
+        // Wait up to 10s for Appium to come up
         for _ in 0..<20 {
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if isResponding() { return }
+            if await isRespondingAsync() { return }
         }
     }
-    
-    // Whether Appium is currently serving requests on the default port.
+
+    // Async version — safe from cooperative thread pool (no semaphore blocking)
+    func isRespondingAsync() async -> Bool {
+        var request = URLRequest(url: URL(string: "http://localhost:\(port)/status")!)
+        request.timeoutInterval = 1
+        return (try? await URLSession.shared.data(for: request)).flatMap {
+            ($0.1 as? HTTPURLResponse)?.statusCode == 200 ? true : nil
+        } ?? false
+    }
+
+    // Sync wrapper for legacy call sites — only safe from non-async contexts
     func isResponding() -> Bool {
         var request = URLRequest(url: URL(string: "http://localhost:\(port)/status")!)
         request.timeoutInterval = 1
@@ -30,11 +38,18 @@ final class AppiumManager: Sendable {
         sema.wait()
         return responding
     }
-    
+
     private func startProcess() {
-        // Find appium on PATH
-        let appiumPaths = ["/opt/homebrew/bin/appium", "/usr/local/bin/appium"]
+        // Search common install locations including nvm/volta/asdf managed paths
+        let appiumPaths = [
+            "/opt/homebrew/bin/appium",
+            "/usr/local/bin/appium",
+            "\(ProcessInfo.processInfo.environment["HOME"] ?? "")/Library/Application Support/nvm/current/bin/appium",
+            "\(ProcessInfo.processInfo.environment["HOME"] ?? "")/.volta/bin/appium",
+            "\(ProcessInfo.processInfo.environment["HOME"] ?? "")/.asdf/shims/appium"
+        ]
         guard let appiumPath = appiumPaths.first(where: { FileManager.default.fileExists(atPath: $0) }) else {
+            // Appium not found at known paths — user will get a helpful error when WDA session fails
             return
         }
         let proc = Process()
@@ -43,6 +58,5 @@ final class AppiumManager: Sendable {
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
         try? proc.run()
-        // Don't track the process — it's a background service that should outlive us
     }
 }

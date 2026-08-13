@@ -14,7 +14,7 @@ struct ContentView: View {
             .frame(minWidth: 200)
         } detail: {
             HSplitView {
-                ScreenView(poller: model.poller)
+                ScreenView(poller: model.poller, isRealDevice: model.selectedDevice?.isSimulator == false)
                     .frame(minWidth: 250)
                 
                 VStack(spacing: 0) {

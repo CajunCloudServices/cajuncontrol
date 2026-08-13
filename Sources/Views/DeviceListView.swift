@@ -68,16 +68,19 @@ struct DeviceRow: View {
                 Text(device.name)
                     .font(.system(size: 13))
                 Spacer()
-                if device.isBooted {
-                    Button("Stop", action: onShutdown)
-                        .buttonStyle(.borderless)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.red)
-                } else {
-                    Button("Boot", action: onBoot)
-                        .buttonStyle(.borderless)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.blue)
+                // Boot/Stop only applies to simulators — simctl can't control real USB devices
+                if device.isSimulator {
+                    if device.isBooted {
+                        Button("Stop", action: onShutdown)
+                            .buttonStyle(.borderless)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.red)
+                    } else {
+                        Button("Boot", action: onBoot)
+                            .buttonStyle(.borderless)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.blue)
+                    }
                 }
             }
             Text(device.osVersion)

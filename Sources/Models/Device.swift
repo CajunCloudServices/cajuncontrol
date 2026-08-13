@@ -3,21 +3,28 @@ import Foundation
 struct SimDevice: Identifiable, Sendable, Codable {
     let udid: String
     let name: String
-    let state: String       // "Booted", "Shutdown", etc.
-    let runtime: String     // e.g. "com.apple.CoreSimulator.SimRuntime.iOS-17-4"
-    let isSimulator: Bool   // true for xcrun simctl devices, false for real USB devices
-    
+    let state: String
+    let runtime: String
+    let isSimulator: Bool
+    // Stored so it appears in Codable JSON output (computed properties are excluded)
+    let osVersion: String
+
     var id: String { udid }
     var isBooted: Bool { state == "Booted" }
-    
-    var osVersion: String {
+
+    init(udid: String, name: String, state: String, runtime: String, isSimulator: Bool) {
+        self.udid = udid
+        self.name = name
+        self.state = state
+        self.runtime = runtime
+        self.isSimulator = isSimulator
         if !isSimulator {
-            // For real devices, runtime already contains the OS string like "iOS 26.6"
-            return runtime
+            self.osVersion = runtime // "iOS 26.6"
+        } else {
+            self.osVersion = runtime
+                .replacingOccurrences(of: "com.apple.CoreSimulator.SimRuntime.iOS-", with: "iOS ")
+                .replacingOccurrences(of: "-", with: ".")
         }
-        return runtime
-            .replacingOccurrences(of: "com.apple.CoreSimulator.SimRuntime.iOS-", with: "iOS ")
-            .replacingOccurrences(of: "-", with: ".")
     }
 }
 

@@ -166,7 +166,7 @@ import Observation
             let bootedCount = await self.controller.devices.filter { $0.isBooted }.count
             let sessionCount = await self.wdaControllers.count
             return [
-                "appium_running": AppiumManager.shared.isResponding(),
+                "appium_running": await AppiumManager.shared.isRespondingAsync(),
                 "devices_total": deviceCount,
                 "devices_booted": bootedCount,
                 "wda_sessions": sessionCount
