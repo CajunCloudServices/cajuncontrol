@@ -262,7 +262,9 @@ actor WDAController {
 
         // Get element rect
         let rectUrl = URL(string: "\(base)/session/\(sid)/element/\(elementId)/rect")!
-        let (rectData, _) = try await URLSession.shared.data(from: rectUrl)
+        var rectReq = URLRequest(url: rectUrl)
+        rectReq.timeoutInterval = 10
+        let (rectData, _) = try await URLSession.shared.data(for: rectReq)
         guard let rectJson = try JSONSerialization.jsonObject(with: rectData) as? [String: Any],
               let rect = rectJson["value"] as? [String: Any],
               let ex = rect["x"] as? Double, let ey = rect["y"] as? Double,
@@ -349,7 +351,9 @@ actor WDAController {
     func getUITree() async throws -> String {
         let (base, sid) = try await wdaBaseURL()
         let url = URL(string: "\(base)/session/\(sid)/source")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 30
+        let (data, _) = try await URLSession.shared.data(for: req)
         guard let resp = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let src = resp["value"] as? String else { return "" }
         return src
@@ -384,7 +388,9 @@ actor WDAController {
     func screenshotViaWDA() async throws -> Data {
         let sid = try await ensureSession()
         let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/screenshot")!
-        let (data, resp) = try await URLSession.shared.data(from: url)
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 30
+        let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
             // Non-200 means session is dead — clear it so next call recreates
             sessionId = nil
