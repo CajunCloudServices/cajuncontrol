@@ -226,10 +226,10 @@ actor WDAController {
         case "portrait_upside_down": wdaOrientation = "UIA_DEVICE_ORIENTATION_PORTRAIT_UPSIDEDOWN"
         default:                 wdaOrientation = orientation.uppercased()
         }
-        // Appium 3.x: use mobile: setOrientation via execute/sync
-        let body: [String: Any] = ["script": "mobile: setOrientation", "args": [["orientation": wdaOrientation]]]
+        // Standard WebDriver orientation endpoint (Appium proxies this)
+        let body = ["orientation": wdaOrientation]
         let (base, sid) = try await wdaBaseURL()
-        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
+        try await postToWDA(baseURL: base, sid: sid, path: "orientation", body: body)
     }
 
     // Find element by text/label/accessibility_id, returns center coords or nil
@@ -364,8 +364,8 @@ actor WDAController {
     // Dismiss the software keyboard
     func dismissKeyboard() async throws {
         let (base, sid) = try await wdaBaseURL()
-        // Appium 3.x: use mobile: dismissKeyboard
-        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: ["script": "mobile: dismissKeyboard", "args": []] as [String: Any])
+        // Appium's hideKeyboard endpoint
+        try await postToWDA(baseURL: base, sid: sid, path: "appium/device/hide_keyboard", body: [:])
     }
 
     func deleteSession() async {
