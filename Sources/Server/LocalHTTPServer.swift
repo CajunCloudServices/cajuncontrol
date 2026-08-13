@@ -700,12 +700,17 @@ final class LocalHTTPServer: @unchecked Sendable {
                 guard let ctrl else { break }
                 data = try? await ctrl.screenshot(udid)
             }
-            guard let data else { try? await Task.sleep(nanoseconds: 300_000_000); continue }
+            guard let data else {
+                if Task.isCancelled { return false }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                continue
+            }
             if let prev = prevData {
                 let diff = pixelDiffPercent(prev, data)
                 if diff < thresholdPercent { return true }
             }
             prevData = data
+            if Task.isCancelled { return false }
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
         return false
