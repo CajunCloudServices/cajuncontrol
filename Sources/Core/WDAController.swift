@@ -464,11 +464,14 @@ actor WDAController {
 
     // Returns battery info from WDA: {"level": 0.85, "state": 2}
     // state: 1=unplugged, 2=charging, 3=full. Falls back to level -1/state 0 on failure.
-    func getBatteryInfo() async throws -> [String: Any] {
+    func getBatteryInfo() async throws -> [String: Double] {
         guard let result = try await executeScript("mobile: batteryInfo") as? [String: Any] else {
             return ["level": -1, "state": 0]
         }
-        return result
+        // Extract level and state as Double for Sendable compliance
+        let level = (result["level"] as? Double) ?? -1
+        let state = (result["state"] as? Double) ?? 0
+        return ["level": level, "state": state]
     }
 
     private func postToWDA(baseURL: String, sid: String, path: String, body: [String: Any]) async throws {

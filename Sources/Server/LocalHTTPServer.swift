@@ -45,7 +45,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var terminateAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
     var waitStableScreenshotProvider: (@Sendable (_ udid: String) async throws -> Data)?
     var listRealDeviceAppsHandler: (@Sendable (_ udid: String) async throws -> [InstalledApp])?
-    var batteryHandler: (@Sendable (_ udid: String) async throws -> [String: Any])?
+    var batteryHandler: (@Sendable (_ udid: String) async throws -> [String: Double])?
     
     func start() throws {
         let params = NWParameters.tcp
