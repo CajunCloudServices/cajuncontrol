@@ -194,8 +194,17 @@ import Observation
         }
         selectedDevice = device
         if device.isBooted {
+            if device.isSimulator {
+                // Simulator: fast simctl screenshot
+                poller.screenshotProvider = nil
+            } else {
+                // Real device: use WDA via Appium
+                let wda = wdaController(for: device.udid)
+                poller.screenshotProvider = { try await wda.screenshotViaWDA() }
+            }
             poller.startPolling(udid: device.udid)
         } else {
+            poller.screenshotProvider = nil
             poller.stopPolling()
         }
     }
