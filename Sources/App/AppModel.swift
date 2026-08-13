@@ -230,7 +230,7 @@ import Observation
         }
         server.alertHandler = { [weak self] udid, action in
             guard let self else { return }
-            let wda = self.wdaController(for: udid)
+            let wda = await self.wdaController(for: udid)
             switch action {
             case "accept": try await wda.acceptAlert()
             case "deny": try await wda.denyAlert()

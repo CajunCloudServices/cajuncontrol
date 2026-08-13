@@ -19,6 +19,7 @@
 		8DF7D375024F256AEA96B8DE /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F39C17110EC6B848F8875CF /* LocalHTTPServer.swift */; };
 		B800C04EC1FB1E609E3C6C87 /* SimulatorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF692EE719AF0B974D64F465 /* SimulatorController.swift */; };
 		D39121A3B2D57CF32183F495 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82AF5B76535FFC4E9A88C5A1 /* ContentView.swift */; };
+		D49909A103876C07A9424198 /* CajunControlConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */; };
 		F698856C267F1B221132B22A /* ScreenshotPoller.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFAF89082C8E8277BAEC1F62 /* ScreenshotPoller.swift */; };
 		FB45BBEAB6577BE58D059179 /* ScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E912332796B14F036FF5C3 /* ScreenView.swift */; };
 /* End PBXBuildFile section */
@@ -26,6 +27,7 @@
 /* Begin PBXFileReference section */
 		0DFE5DF7D080073D8CAAAD6C /* OCRController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRController.swift; sourceTree = "<group>"; };
 		17E912332796B14F036FF5C3 /* ScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenView.swift; sourceTree = "<group>"; };
+		2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CajunControlConfig.swift; sourceTree = "<group>"; };
 		40FE664A105381B223414050 /* CajunControl.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CajunControl.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6A4BD3334376663F34240FC1 /* ControlPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPanelView.swift; sourceTree = "<group>"; };
 		82AF5B76535FFC4E9A88C5A1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -77,6 +79,7 @@
 			isa = PBXGroup;
 			children = (
 				A503E800042916D8E17BD9A8 /* AppiumManager.swift */,
+				2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */,
 				0DFE5DF7D080073D8CAAAD6C /* OCRController.swift */,
 				AFAF89082C8E8277BAEC1F62 /* ScreenshotPoller.swift */,
 				DF692EE719AF0B974D64F465 /* SimulatorController.swift */,
@@ -201,6 +204,7 @@
 				2E413214B9CEFBB95B2671AB /* AppModel.swift in Sources */,
 				0EEA7635796DA92E26A7C250 /* AppiumManager.swift in Sources */,
 				4C7D02A77BCEDB20A9AF2891 /* CajunControlApp.swift in Sources */,
+				D49909A103876C07A9424198 /* CajunControlConfig.swift in Sources */,
 				D39121A3B2D57CF32183F495 /* ContentView.swift in Sources */,
 				1ABDF1036C5C36B1DB0A1752 /* ControlPanelView.swift in Sources */,
 				01C21475091B3AEF99645265 /* Device.swift in Sources */,
