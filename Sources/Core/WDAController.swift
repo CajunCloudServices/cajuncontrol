@@ -15,7 +15,7 @@ actor WDAController {
     private let deviceOSVersion: String?
     // Real device WDA must run on a different local port (8200) than simulator
     // WDA (8100) to avoid conflicts.
-    private var wdaLocalPort: Int { isSimulator ? 8100 : 8200 }
+    private var wdaLocalPort: Int { isSimulator ? 8100 : 8100 } // real device WDA also on 8100
 
     // For real devices: direct WDA port (discovered dynamically, bypasses Appium)
     private var directWDAPort: Int?
@@ -80,7 +80,8 @@ actor WDAController {
             alwaysMatch["appium:xcodeOrgId"] = "X7RD6R662C"
             alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
             // Use a custom bundle ID that Xcode can auto-provision under team X7RD6R662C
-            alwaysMatch["appium:updatedWDABundleId"] = "com.cajun.wda"
+            alwaysMatch["appium:updatedWDABundleId"] = "com.cajun.wdarunner"
+            alwaysMatch["appium:usePrebuiltWDA"] = true
             alwaysMatch["appium:allowProvisioningUpdates"] = true
             alwaysMatch["appium:allowProvisioningDeviceRegistration"] = true
         }
@@ -143,13 +144,10 @@ actor WDAController {
     // Returns the correct base URL + session ID for WDA HTTP calls,
     // routing simulators through Appium and real devices straight to WDA.
     private func wdaBaseURL() async throws -> (base: String, sid: String) {
-        if isSimulator {
-            let sid = try await ensureSession()
-            return ("http://localhost:\(appiumPort)", sid)
-        } else {
-            let direct = try await ensureDirectSession()
-            return ("http://127.0.0.1:\(direct.port)", direct.sessionId)
-        }
+        // Both simulators and real devices go through Appium.
+        // Real devices use RemoteXPC tunneling — direct port scan doesn't work.
+        let sid = try await ensureSession()
+        return ("http://localhost:\(appiumPort)", sid)
     }
 
     func tap(x: Int, y: Int) async throws {
@@ -405,32 +403,17 @@ actor WDAController {
     }
 
     // Takes a screenshot through the active WDA session.
-    // Simulators return base64 JSON; real devices return raw PNG bytes.
+    // Both simulators and real devices go through Appium, returning base64 JSON.
     func screenshotViaWDA() async throws -> Data {
-        if isSimulator {
-            // Simulator WDA returns base64 JSON
-            let sid = try await ensureSession()
-            let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/screenshot")!
-            let (data, _) = try await URLSession.shared.data(from: url)
-            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let b64 = json["value"] as? String,
-                  let pngData = Data(base64Encoded: b64) else {
-                throw WDAError.requestFailed("screenshot decode failed")
-            }
-            return pngData
-        } else {
-            // Real device WDA returns raw PNG bytes directly
-            let (port, sid) = try await ensureDirectSession()
-            let url = URL(string: "http://127.0.0.1:\(port)/session/\(sid)/screenshot")!
-            let (data, resp) = try await URLSession.shared.data(from: url)
-            // Verify it's PNG (starts with PNG magic bytes)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200,
-                  data.count > 8,
-                  data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E else {
-                throw WDAError.requestFailed("screenshot failed or not PNG")
-            }
-            return data
+        let sid = try await ensureSession()
+        let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/screenshot")!
+        let (data, _) = try await URLSession.shared.data(from: url)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let b64 = json["value"] as? String,
+              let pngData = Data(base64Encoded: b64) else {
+            throw WDAError.requestFailed("screenshot decode failed")
         }
+        return pngData
     }
 
     private func postToWDA(baseURL: String, sid: String, path: String, body: [String: Any]) async throws {
