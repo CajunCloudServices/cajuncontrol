@@ -21,6 +21,7 @@ case "$CMD" in
   double_tap)    curl -s -X POST "$BASE/devices/$DEVICE/double_tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
   type)          curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   home)          curl -s -X POST "$BASE/devices/$DEVICE/home" -H 'Content-Type: application/json' -d '{}' ;;
+  shake)         curl -s -X POST "$BASE/devices/$DEVICE/shake" -H 'Content-Type: application/json' -d '{}' ;;
   launch)        curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
   kill)          curl -s -X POST "$BASE/devices/$DEVICE/app/kill" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
   ocr)           curl -s -X POST "$BASE/devices/$DEVICE/ocr" ;;
@@ -33,6 +34,7 @@ case "$CMD" in
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
   wait_stable)   curl -s -X POST "$BASE/devices/$DEVICE/wait_stable" -H 'Content-Type: application/json' -d '{"timeout_ms":5000}' ;;
   battery)       curl -s "$BASE/devices/$DEVICE/battery" ;;
+  alert)         curl -s -X POST "$BASE/devices/$DEVICE/alert/${1:-dismiss}" -H 'Content-Type: application/json' -d '{}' ;;
   status)        curl -s "$BASE/status" ;;
   version)       curl -s "$BASE/version" ;;
   devices)       curl -s "$BASE/devices" | python3 -c "import json,sys; [print(('[REAL]' if not d.get('isSimulator',True) else '[SIM ]'), d['name'], d['state'], d['udid']) for d in json.load(sys.stdin)]" ;;
@@ -42,7 +44,7 @@ case "$CMD" in
     echo ""
     echo "Commands: screenshot [file] | tap x y | tap_element text | tap_text text"
     echo "          swipe fx fy tx ty [ms] | long_press x y [ms] | double_tap x y"
-    echo "          type text | home | launch bundle_id | kill bundle_id"
+    echo "          type text | home | shake | launch bundle_id | kill bundle_id"
     echo "          ocr | ui_tree | open_url url | location lat lon | pasteboard text"
     echo "          assert_exists text [ms] | wait_stable | battery | screen_size | status | version | devices"
     echo "          scroll up|down|left|right"

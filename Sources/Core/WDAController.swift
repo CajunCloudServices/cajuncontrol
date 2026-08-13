@@ -205,6 +205,13 @@ actor WDAController {
         try await postToWDA(baseURL: base, sid: sid, path: "actions", body: body)
     }
 
+    // Shake the device (mobile: shake has no arguments)
+    func shake() async throws {
+        let (base, sid) = try await wdaBaseURL()
+        let body: [String: Any] = ["script": "mobile: shake", "args": []]
+        try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
+    }
+
     // Press hardware key
     // Uses "mobile: pressButton" via execute/sync — the correct Appium 3.x
     // primitive. WDA supports only: home, volumeup, volumedown (real devices),
@@ -292,6 +299,20 @@ actor WDAController {
         guard let pt = try await findElement(text: text, partialMatch: partialMatch) else { return false }
         try await tap(x: pt.x, y: pt.y)
         return true
+    }
+
+    // Dismiss a system alert by tapping its button. If the button isn't found
+    // (no alert present, or a different button label), fails silently.
+    func dismissAlert(button: String = "OK") async throws {
+        _ = try? await tapElement(text: button)
+    }
+
+    func acceptAlert() async throws {
+        try await dismissAlert(button: "OK")
+    }
+
+    func denyAlert() async throws {
+        try await dismissAlert(button: "Don't Allow")
     }
 
     // Scroll until element with given text is visible, then return its coords
@@ -389,6 +410,22 @@ actor WDAController {
         let body: [String: Any] = ["text": text, "value": Array(text).map(String.init)]
         let (base, sid) = try await wdaBaseURL()
         try await postToWDA(baseURL: base, sid: sid, path: "keys", body: body)
+    }
+
+    // Press a special keyboard key. Supported keys: return, tab, delete, escape.
+    // Maps each key to its WebDriver unicode code point and types it via the
+    // active keyboard session.
+    func pressKeyboardKey(_ key: String) async throws {
+        let unicode: String
+        switch key.lowercased() {
+        case "return":      unicode = "\u{E006}" // WebDriver Return
+        case "enter":       unicode = "\u{E007}" // WebDriver Enter
+        case "tab":         unicode = "\u{E004}" // WebDriver Tab
+        case "delete":      unicode = "\u{E003}" // WebDriver Backspace (delete)
+        case "escape":      unicode = "\u{E00C}" // WebDriver Escape
+        default:            throw WDAError.unsupportedKey(key)
+        }
+        try await typeText(unicode)
     }
 
     func getUITree() async throws -> String {
@@ -517,4 +554,5 @@ enum WDAError: Error, Sendable {
     case requestFailed(String)
     case elementNotFound(String)
     case elementStillPresent(String)
+    case unsupportedKey(String)
 }

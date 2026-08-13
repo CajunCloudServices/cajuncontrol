@@ -45,8 +45,12 @@ final class LocalHTTPServer: @unchecked Sendable {
     var launchAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
     var terminateAppHandler: (@Sendable (_ udid: String, _ bundleId: String) async throws -> Void)?
     var waitStableScreenshotProvider: (@Sendable (_ udid: String) async throws -> Data)?
+    var screenshotDiffProvider: (@Sendable (_ udid: String) async throws -> Data)?
     var listRealDeviceAppsHandler: (@Sendable (_ udid: String) async throws -> [InstalledApp])?
     var batteryHandler: (@Sendable (_ udid: String) async throws -> [String: Double])?
+    var keyboardHandler: (@Sendable (_ udid: String, _ key: String) async throws -> Void)?
+    var alertHandler: (@Sendable (_ udid: String, _ action: String) async throws -> Void)?
+    var shakeHandler: (@Sendable (_ udid: String) async throws -> Void)?
     
     func start() throws {
         let params = NWParameters.tcp
@@ -181,6 +185,31 @@ final class LocalHTTPServer: @unchecked Sendable {
         case ("GET", "screenshot", "stream"):
             sendResponse(connection: connection, status: 501,
                         body: "{\"error\":\"MJPEG streaming not implemented — poll GET /screenshot instead\"}")
+
+        case ("GET", "screenshot", "diff"):
+            // Animation detection: take two screenshots 500ms apart and measure
+            // how much the screen changed between them.
+            guard let ctrl = ctrl else {
+                sendResponse(connection: connection, status: 503, body: "{\"error\":\"controller not ready\"}")
+                return
+            }
+            do {
+                func captureShot() async throws -> Data {
+                    if let provider = screenshotDiffProvider {
+                        return try await provider(udid)
+                    }
+                    return try await ctrl.screenshot(udid)
+                }
+                let first = try await captureShot()
+                try await Task.sleep(nanoseconds: 500_000_000)
+                let second = try await captureShot()
+                let diff = pixelDiffPercent(first, second)
+                let stable = diff < 2.0
+                let json = String(format: "{\"diff_percent\": %.1f, \"stable\": %@}", diff, stable ? "true" : "false")
+                sendResponse(connection: connection, status: 200, body: json)
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"screenshot diff failed\"}")
+            }
 
         case ("GET", "screenshot", ""):
             guard let ctrl = ctrl else {
@@ -573,7 +602,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
             }
             
-        case ("GET", "pasteboard", ""):
+        case ("GET", "pasteboard", ""), ("GET", "clipboard", ""):
             let text = (try? await pasteboardGetHandler?(udid)) ?? ""
             let payload: [String: String] = ["text": text]
             if let data = try? JSONSerialization.data(withJSONObject: payload),
@@ -583,7 +612,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 200, body: "{\"text\":\"\"}")
             }
             
-        case ("POST", "pasteboard", ""):
+        case ("POST", "pasteboard", ""), ("POST", "clipboard", ""):
             guard let body = body,
                   let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
                   let text = json["text"] else {
@@ -699,12 +728,41 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"operation failed\"}")
             }
 
+        case ("POST", "keyboard", ""):
+            guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let key = json["key"] else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing key\"}")
+                return
+            }
+            do {
+                try await keyboardHandler?(udid, key)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"keyboard key failed: \(error.localizedDescription)\"}")
+            }
+
         case ("POST", "keyboard", "dismiss"):
             do {
                 try await dismissKeyboardHandler?(udid)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"dismiss keyboard failed: \(error.localizedDescription)\"}")
+            }
+
+        case ("POST", "alert", let alertAction) where ["accept", "deny", "dismiss"].contains(alertAction):
+            do {
+                try await alertHandler?(udid, alertAction)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"alert \(alertAction) failed: \(error.localizedDescription)\"}")
+            }
+
+        case ("POST", "shake", ""):
+            do {
+                try await shakeHandler?(udid)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"shake failed: \(error.localizedDescription)\"}")
             }
 
         default:

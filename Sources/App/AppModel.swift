@@ -208,6 +208,23 @@ import Observation
             guard let self else { return }
             try await self.wdaController(for: udid).dismissKeyboard()
         }
+        server.keyboardHandler = { [weak self] udid, key in
+            guard let self else { return }
+            try await self.wdaController(for: udid).pressKeyboardKey(key)
+        }
+        server.alertHandler = { [weak self] udid, action in
+            guard let self else { return }
+            let wda = self.wdaController(for: udid)
+            switch action {
+            case "accept": try await wda.acceptAlert()
+            case "deny": try await wda.denyAlert()
+            default: try await wda.dismissAlert()
+            }
+        }
+        server.shakeHandler = { [weak self] udid in
+            guard let self else { return }
+            try await self.wdaController(for: udid).shake()
+        }
         server.statusHandler = { [weak self] in
             guard let self else { return [:] }
             let deviceCount = await self.controller.devices.count

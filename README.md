@@ -755,7 +755,7 @@ curl -s -X DELETE http://127.0.0.1:7070/devices/$UDID/location
 ```
 
 #### `GET /devices/{udid}/pasteboard`
-Read clipboard text.
+Read clipboard text. Also available as `GET /devices/{udid}/clipboard`.
 
 ```bash
 curl -s http://127.0.0.1:7070/devices/$UDID/pasteboard
@@ -766,7 +766,7 @@ curl -s http://127.0.0.1:7070/devices/$UDID/pasteboard
 ```
 
 #### `POST /devices/{udid}/pasteboard`
-Write clipboard text.
+Write clipboard text. Also available as `POST /devices/{udid}/clipboard`.
 
 ```bash
 curl -s -X POST http://127.0.0.1:7070/devices/$UDID/pasteboard \
