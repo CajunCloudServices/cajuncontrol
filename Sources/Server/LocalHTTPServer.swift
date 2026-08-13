@@ -273,7 +273,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 200, contentType: "application/json",
                             bodyData: json ?? Data())
             } else {
-                sendResponse(connection: connection, status: 501, body: "{\"error\":\"app listing not supported on real devices — use Xcode or ideviceinstaller\"}")
+                sendResponse(connection: connection, status: 501, body: "{\"error\":\"Real device app listing not yet supported — use xcrun devicectl device info files\"}")
             }
             
         case ("POST", "app", "launch"):
@@ -487,8 +487,9 @@ final class LocalHTTPServer: @unchecked Sendable {
             
         case ("POST", "wait_stable", ""):
             // Compare screenshots until pixel diff < threshold or timeout
-            let timeout = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Int])?["timeout_ms"] ?? 5000
-            let threshold = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Double])?["threshold_percent"] ?? 2.0
+            let waitBody = (try? JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any]) ?? [:]
+            let timeout = (waitBody["timeout_ms"] as? NSNumber)?.intValue ?? 5000
+            let threshold = (waitBody["threshold_percent"] as? NSNumber)?.doubleValue ?? 2.0
             // wait_stable uses simctl screenshots which only work for simulators.
         // For real devices, try WDA screenshot provider if available.
         let stable = await waitForStable(ctrl: simulatorController, udid: udid,

@@ -192,25 +192,26 @@ actor WDAController {
     }
 
     // Press hardware key
-    // Uses "mobile: pressButton" via execute/sync for all keys — this is correct
-    // for real devices. On simulators, volume/power buttons don't exist as
-    // physical hardware, so the call may fail silently or return success while
-    // doing nothing.
+    // Uses "mobile: pressButton" via execute/sync — the correct Appium 3.x
+    // primitive. WDA supports only: home, volumeup, volumedown (real devices),
+    // action, camera. There is no "power"/"snapshot" button; the power/lock
+    // action maps to "mobile: lock".
     func pressKey(_ key: String) async throws {
         let (base, sid) = try await wdaBaseURL()
         let body: [String: Any]
         switch key.lowercased() {
         case "home":
-            // mobile: pressButton only supports "home" in Appium 3.x / XCUITest
             body = ["script": "mobile: pressButton", "args": [["name": "home"]]]
         case "volumeup":
-            body = ["script": "mobile: pressButton", "args": [["name": "volumeUp"]]]
+            body = ["script": "mobile: pressButton", "args": [["name": "volumeup"]]]
         case "volumedown":
-            body = ["script": "mobile: pressButton", "args": [["name": "volumeDown"]]]
+            body = ["script": "mobile: pressButton", "args": [["name": "volumedown"]]]
         case "power", "lock":
-            body = ["script": "mobile: pressButton", "args": [["name": "power"]]]
+            // No pressButton "power" name exists in WDA — lock/unlock is mobile: lock.
+            body = ["script": "mobile: lock", "args": []]
         default:
-            body = ["script": "mobile: pressButton", "args": [["name": key]]]
+            // Pass through other valid names (action, camera); WDA validates the rest.
+            body = ["script": "mobile: pressButton", "args": [["name": key.lowercased()]]]
         }
         try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
     }

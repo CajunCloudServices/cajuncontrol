@@ -11,6 +11,20 @@
 - OR: `xcodegen generate && xcodebuild -scheme CajunControl -destination 'platform=macOS' build`
 - HTTP API available on localhost:7070
 
+## Real device setup
+1. Install Appium + XCUITest driver (see Prerequisites) and keep `appium --port 4723` running.
+2. Plug in the iPhone/iPad via USB and trust the computer when prompted.
+3. Launch CajunControl. Real USB devices appear in the device list (state: Booted).
+   Simulators and real devices both go through Appium on localhost:4723 (RemoteXPC tunnel).
+4. Selecting a real device starts WebDriverAgent automatically. First connection takes
+   ~30s while WDA builds/launches. CajunControl auto-provisions the runner:
+   - WDA bundle ID: `com.cajun.wdarunner` (built under team `X7RD6R662C`)
+   - Uses `usePrebuiltWDA`, `allowProvisioningUpdates`, and `allowProvisioningDeviceRegistration`
+   - WDA listens on the device's local port 8100
+5. Screenshots and gestures (tap, swipe, home, volume keys, etc.) then work over the WDA session.
+   Hardware volume keys (`volumeup`, `volumedown`) work on real devices only — simulators
+   only support `home` (and the `lock` key, via `mobile: lock`).
+
 ## API Endpoints
 
 ```

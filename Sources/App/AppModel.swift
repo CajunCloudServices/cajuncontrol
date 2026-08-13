@@ -190,7 +190,6 @@ import Observation
                 try await self.wdaController(for: udid).terminateAppViaWDA(bundleId: bundleId)
             }
         }
-        server.listRealDeviceAppsHandler = { _ in [] }
         server.waitStableScreenshotProvider = { [weak self] udid in
             guard let self else { throw CajunError.screenshotFailed }
             let isSimulator = await self.controller.devices.first { $0.udid == udid }?.isSimulator ?? true
