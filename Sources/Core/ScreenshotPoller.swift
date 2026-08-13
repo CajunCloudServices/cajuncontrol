@@ -29,16 +29,16 @@ final class ScreenshotPoller: ObservableObject {
                     } else {
                         data = try await simCtrl.screenshot(udid)
                     }
-                    if let nsImg = NSImage(data: data) {
-                        let rep = nsImg.representations.first
-                        let w = rep?.pixelsWide ?? Int(nsImg.size.width)
-                        let h = rep?.pixelsHigh ?? Int(nsImg.size.height)
-                        if w > 0 && h > 0 {
-                            let scale: CGFloat = w > 1200 ? 3 : (w > 800 ? 2 : 1)
-                            self.deviceSize = CGSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale)
-                        }
-                        self.currentImage = Image(nsImage: nsImg)
+                    // Guard against cancelled task writing stale frame from a switched-away device
+                    guard !Task.isCancelled, let nsImg = NSImage(data: data) else { break }
+                    let rep = nsImg.representations.first
+                    let w = rep?.pixelsWide ?? Int(nsImg.size.width)
+                    let h = rep?.pixelsHigh ?? Int(nsImg.size.height)
+                    if w > 0 && h > 0 {
+                        let scale: CGFloat = w > 1200 ? 3 : (w > 800 ? 2 : 1)
+                        self.deviceSize = CGSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale)
                     }
+                    self.currentImage = Image(nsImage: nsImg)
                 } catch {}
                 // Real devices are slower — poll at 500ms to avoid overwhelming WDA
                 let interval: UInt64 = provider != nil ? 500_000_000 : 300_000_000

@@ -383,7 +383,13 @@ actor WDAController {
     func screenshotViaWDA() async throws -> Data {
         let sid = try await ensureSession()
         let url = URL(string: "http://localhost:\(appiumPort)/session/\(sid)/screenshot")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let (data, resp) = try await URLSession.shared.data(from: url)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
+            // Non-200 means session is dead — clear it so next call recreates
+            sessionId = nil
+            lastLivenessCheck = nil
+            throw WDAError.requestFailed("screenshot HTTP error")
+        }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let b64 = json["value"] as? String,
               let pngData = Data(base64Encoded: b64) else {

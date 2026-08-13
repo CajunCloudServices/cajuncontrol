@@ -107,16 +107,16 @@ final class SimulatorController: ObservableObject {
             proc.standardError = errPipe
             errPipe.fileHandleForReading.readabilityHandler = { _ in }
             // Kill xctrace after 5s — it can hang indefinitely if usbmuxd is wedged
-            nonisolated(unsafe) var timedOut = false
-            // Kill xctrace after 5s via a simple delayed dispatch — capture proc directly
+            // Use an actor-isolated atomic to avoid data race between timer queue and terminationHandler
+            let timedOutBox = TimedOutBox()
             let procRef = proc
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-                timedOut = true
+                timedOutBox.set()
                 procRef.terminate()
             }
             proc.terminationHandler = { _ in
                 errPipe.fileHandleForReading.readabilityHandler = nil
-                if timedOut { cont.resume(returning: []); return }
+                if timedOutBox.value { cont.resume(returning: []); return }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 let output = String(data: data, encoding: .utf8) ?? ""
                 var devices: [SimDevice] = []
@@ -397,4 +397,13 @@ enum CajunError: Error, Sendable {
 
 enum SimctlError: Error, Sendable {
     case nonZeroExit(Int32, String)
+}
+
+// Thread-safe boolean box for xctrace timeout — avoids nonisolated(unsafe) data race
+// between the DispatchQueue timer and the Process terminationHandler
+final class TimedOutBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value = false
+    var value: Bool { lock.withLock { _value } }
+    func set() { lock.withLock { _value = true } }
 }
