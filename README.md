@@ -1,76 +1,926 @@
 # CajunControl
 
+A macOS control plane for iOS simulators **and** real USB-connected devices. CajunControl
+is a from-scratch replacement for **MobAI**: it drives an iOS device the way MobAI did —
+screenshots, taps, swipes, typing, app launch/terminate, OCR-based text finding, and more —
+but runs 100% locally on your Mac with no external service.
+
+It ships two surfaces:
+
+- **A native macOS app (SwiftUI)** — browse devices, watch a live screen, tap/swipe with
+  the mouse, and trigger actions from a control panel.
+- **A local HTTP API on `127.0.0.1:7070`** — scriptable from curl, Python, shell, or any
+  automation framework. The bundled `cajunctl` CLI is a thin wrapper around it.
+
+Everything goes through **simctl** (for simulators) and **Appium + WebDriverAgent** (for
+real devices and gesture-level control on simulators). No Accessibility permission is
+required and no mouse cursor is moved.
+
+---
+
+## Table of contents
+
+1. [How it works](#how-it-works)
+2. [Prerequisites](#prerequisites)
+3. [Build](#build)
+4. [Run](#run)
+5. [Real device setup (one-time)](#real-device-setup-one-time)
+6. [cajunctl CLI](#cajunctl-cli)
+7. [HTTP API reference](#http-api-reference)
+8. [Troubleshooting](#troubleshooting)
+
+---
+
+## How it works
+
+```
++----------------------+        +------------------------------------------+
+|  CajunControl (app)  |        |  xcrun simctl          (simulators)       |
+|                      |        |  Appium --port 4723    (both)             |
+|  HTTP API :7070      |<------>|  WebDriverAgent (WDA)  (real devices)     |
++----------------------+        +------------------------------------------+
+```
+
+- **Simulators**: screenshots, app lists, pasteboard, location, privacy, status bar, push
+  notifications, open URL, boot/shutdown all go through `xcrun simctl`. Gestures (tap,
+  swipe, typing, element lookup) go through Appium + WDA.
+- **Real devices**: a USB device is detected via `xcrun xctrace list devices`. Selecting it
+  starts a WebDriverAgent session through Appium, which tunnels to the device over
+  RemoteXPC. Screenshots and gestures then flow over the WDA session.
+- **OCR**: Vision (`VNRecognizeTextRequest`) is used for `ocr`, `tap_text`, and finding text
+  on screen when accessibility labels aren't available.
+- **Appium auto-start**: if Appium isn't already running when the app launches, CajunControl
+  tries to start it automatically (see [Appium not found](#appium-not-found-at-known-paths)).
+
+The HTTP server binds to **loopback only** (`127.0.0.1:7070`) and is not exposed to the LAN.
+It is unauthenticated by design, so keep it on your own machine.
+
+---
+
 ## Prerequisites
-1. Install Appium: `npm install -g appium`
-2. Install xcuitest driver: `appium driver install xcuitest`
-3. Start Appium: `appium --port 4723` (keep running while using CajunControl)
-4. Boot a simulator: `xcrun simctl boot <UDID>`
 
-## Running CajunControl
-- Open CajunControl.xcodeproj, build, run
-- OR: `xcodegen generate && xcodebuild -scheme CajunControl -destination 'platform=macOS' build`
-- HTTP API available on localhost:7070
+### System
 
-## Real device setup
-1. Install Appium + XCUITest driver (see Prerequisites) and keep `appium --port 4723` running.
-2. Plug in the iPhone/iPad via USB and trust the computer when prompted.
-3. Launch CajunControl. Real USB devices appear in the device list (state: Booted).
-   Simulators and real devices both go through Appium on localhost:4723 (RemoteXPC tunnel).
-4. Selecting a real device starts WebDriverAgent automatically. First connection takes
-   ~30s while WDA builds/launches. CajunControl auto-provisions the runner:
-   - WDA bundle ID: `com.cajun.wdarunner` (built under team `X7RD6R662C`)
-   - Uses `usePrebuiltWDA`, `allowProvisioningUpdates`, and `allowProvisioningDeviceRegistration`
-   - WDA listens on the device's local port 8100
-5. Screenshots and gestures (tap, swipe, home, volume keys, etc.) then work over the WDA session.
-   Hardware volume keys (`volumeup`, `volumedown`) work on real devices only — simulators
-   only support `home` (and the `lock` key, via `mobile: lock`).
+- **macOS 14.0+**
+- **Xcode 15+** (with a downloaded iOS simulator runtime). Set the active developer dir:
 
-## API Endpoints
+  ```bash
+  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+  ```
 
-```
-GET  /status                                          → server + device summary
-GET  /devices                                         → list all devices
-GET  /devices/{id}/screenshot                         → PNG/JPEG screenshot
-GET  /devices/{id}/ui_tree                            → XML accessibility tree
-GET  /devices/{id}/element   {"text":"..."}           → find element coords
-GET  /devices/{id}/apps                               → installed app list
-GET  /devices/{id}/info                               → device info
-GET  /devices/{id}/pasteboard                         → clipboard text
+- **xcodegen** (to regenerate the Xcode project from `project.yml`):
 
-POST /devices/{id}/boot                               → boot simulator
-POST /devices/{id}/shutdown                           → shutdown simulator
-POST /devices/{id}/tap           {"x":100,"y":200}    → tap coordinate
-POST /devices/{id}/double_tap    {"x":100,"y":200}    → double-tap
-POST /devices/{id}/long_press    {"x":100,"y":200,"duration_ms":1000}
-POST /devices/{id}/swipe         {"from_x":…,"from_y":…,"to_x":…,"to_y":…,"duration_ms":300}
-POST /devices/{id}/pinch         {"x":…,"y":…,"scale":0.5}
-POST /devices/{id}/type          {"text":"hello"}     → type text
-POST /devices/{id}/press_key     {"key":"home"}       → hardware key
-POST /devices/{id}/orientation   {"orientation":"portrait"}
-POST /devices/{id}/tap_element   {"text":"Settings"}  → find+tap by label
-POST /devices/{id}/scroll_to     {"text":"Wi-Fi","direction":"down"}
-POST /devices/{id}/assert_exists {"text":"OK","timeout_ms":5000}
-POST /devices/{id}/assert_not_exists {"text":"Loading","timeout_ms":3000}
-POST /devices/{id}/ocr                                → OCR all text on screen
-POST /devices/{id}/tap_text      {"text":"Sign In"}   → OCR-find+tap text
-POST /devices/{id}/wait_stable   {"timeout_ms":3000}  → works on real devices
-POST /devices/{id}/open_url      {"url":"https://…"}
-POST /devices/{id}/location      {"lat":37.33,"lon":-122.03}
-POST /devices/{id}/pasteboard    {"text":"hello"}
-POST /devices/{id}/push          {"bundle_id":"…","payload":{…}}
-POST /devices/{id}/privacy       {"action":"grant","service":"camera","bundle_id":"…"}
-POST /devices/{id}/status_bar    {"time":"9:41","battery_state":"charging","battery_level":75}
-POST /devices/{id}/app/launch    {"bundle_id":"…"}    → works on real devices via WDA
-POST /devices/{id}/app/kill      {"bundle_id":"…"}    → works on real devices via WDA
-POST /devices/{id}/home                               → press home button
-POST /devices/{id}/keyboard/dismiss                   → dismiss software keyboard
+  ```bash
+  brew install xcodegen
+  ```
 
-DELETE /devices/{id}/location                         → clear simulated location
-DELETE /devices/{id}/status_bar                       → restore default status bar
+### Appium
+
+```bash
+npm install -g appium
+appium driver install xcuitest
 ```
 
-### Real device notes
-- `tap`, `swipe`, `type`, `tap_element`, `scroll_to`, `assert_exists`, `wait_stable`,
-  `home`, `double_tap`, `long_press`, `pinch`, `ocr`, `tap_text` all work on real devices.
-- App launch/terminate (`app/launch`, `app/kill`) go through WDA on real devices.
-- Boot/stop buttons are hidden (not applicable for real devices).
+Appium runs on port **4723**. CajunControl will auto-start it if it isn't running, but for
+explicit control you can start it yourself in a terminal and leave it running:
+
+```bash
+appium --port 4723
+```
+
+### A booted simulator
+
+Boot a simulator before starting (or boot it from the app's device list):
+
+```bash
+xcrun simctl boot <UDID>        # e.g. xcrun simctl boot "iPhone 17 Pro"
+open -a Simulator               # optional: show the simulator window
+```
+
+List available simulators with `xcrun simctl list devices`.
+
+---
+
+## Build
+
+Generate the project, then build the macOS app:
+
+```bash
+xcodegen generate
+xcodebuild -scheme CajunControl -destination 'platform=macOS' build
+```
+
+Notes:
+
+- `xcodegen generate` must be re-run if `project.yml` changes.
+- The built app lands in the DerivedData build products directory. To find it:
+
+  ```bash
+  xcodebuild -scheme CajunControl -showBuildSettings \
+    | grep -E '(^| )BUILT_PRODUCTS_DIR|FULL_PRODUCT_NAME'
+  ```
+
+Alternatively, open the generated project and build/run from Xcode:
+
+```bash
+open CajunControl.xcodeproj
+```
+
+---
+
+## Run
+
+Launch the built app:
+
+```bash
+open "$(xcodebuild -scheme CajunControl -showBuildSettings \
+  | awk '/ BUILT_PRODUCTS_DIR =/{print $3}')/CajunControl.app"
+```
+
+On first launch the app:
+
+1. Ensures Appium is running on `127.0.0.1:4723`.
+2. Refreshes the device list (simulators + real USB devices).
+3. Starts the HTTP API on `127.0.0.1:7070`.
+
+Verify the server is up:
+
+```bash
+curl -s http://127.0.0.1:7070/status
+```
+
+```json
+{"appium_running":true,"devices_total":2,"devices_booted":1,"wda_sessions":0}
+```
+
+You can use the app's UI, or drive everything from the API — see
+[cajunctl CLI](#cajunctl-cli) and [HTTP API reference](#http-api-reference).
+
+---
+
+## Real device setup (one-time)
+
+Real iPhones/iPads work over USB. Do this once per Mac (per device).
+
+### 1. Appium + XCUITest driver
+
+Already covered in [Prerequisites](#appium). Keep `appium --port 4723` running
+(CajunControl auto-starts it if needed).
+
+### 2. Plug in and trust
+
+Connect the iPhone/iPad via USB. Unlock it and tap **Trust** when the dialog appears. On the
+Mac, make sure the device is visible:
+
+```bash
+xcrun xctrace list devices
+```
+
+Real devices show as lines like `Tim's iPhone (iOS 26.6) (00008130-000C58820232001C)`.
+
+### 3. Build WebDriverAgent once under your signing team
+
+CajunControl auto-provisions WDA for you using your Apple Development signing identity and
+team **`X7RD6R662C`**, but the first connection is much faster if WDA is already built for
+the device. One-time manual build:
+
+```bash
+# Clone WDA if you don't have a build checkout yet
+git clone https://github.com/appium/WebDriverAgent.git
+cd WebDriverAgent
+
+xcodebuild -project WebDriverAgent.xcodeproj \
+  -scheme WebDriverAgentRunner \
+  -destination "id=<DEVICE_UDID>" \
+  DEVELOPMENT_TEAM=X7RD6R662C \
+  -allowProvisioningUpdates \
+  build-for-testing
+```
+
+When CajunControl connects to a real device it starts WDA with:
+
+- **Bundle ID:** `com.cajun.wdarunner` (auto-provisioned under team `X7RD6R662C`)
+- **Capabilities:** `usePrebuiltWDA: true`, `wdaLocalPort: 8100`,
+  `xcodeOrgId: X7RD6R662C`, `xcodeSigningId: Apple Development`
+- WDA listens on the device's local port **8100** (tunneled to the Mac over RemoteXPC)
+
+> **Note:** `allowProvisioningUpdates` is deliberately **not** set in CajunControl — on
+> Xcode 26 it makes `xcodebuild` hang. Pre-build WDA once (above) and let CajunControl use
+> the prebuilt runner.
+
+### 4. Connect
+
+Launch CajunControl. The real device appears in the device list with state **Booted**
+(real devices are always "booted"). Selecting it starts the WDA session automatically;
+first connection can take ~30s while WDA builds/launches. Screenshots, taps, swipes,
+app launch/terminate, and OCR all work over the WDA session afterward.
+
+### Real device vs simulator differences
+
+| Capability                  | Simulator      | Real device       |
+| --------------------------- | -------------- | ----------------- |
+| Gestures (tap/swipe/type…)  | Via Appium+WDA | Via Appium+WDA    |
+| Screenshots                 | `simctl io`    | WDA (fast) / MJPEG fallback |
+| App launch/terminate        | `simctl`       | WDA               |
+| Boot/shutdown buttons       | Yes            | Hidden (N/A)      |
+| Hardware keys               | `home`, `lock` | `home`, `volumeup`, `volumedown`, `lock`, `action`, `camera` |
+| App list (`/apps`)          | `simctl listapps` | WDA (may return 501 on some builds) |
+
+---
+
+## cajunctl CLI
+
+`cajunctl` is a zero-dependency bash wrapper around the HTTP API. Installation is just
+making it executable:
+
+```bash
+chmod +x cajunctl
+```
+
+Target a specific device with the `CAJUN_DEVICE` environment variable (defaults to the
+first booted device):
+
+```bash
+export CAJUN_DEVICE=<UDID>
+```
+
+| Command | Description | Example |
+| ------- | ----------- | ------- |
+| `devices` | List devices (`[REAL]`/`[SIM]`, name, state, UDID) | `./cajunctl devices` |
+| `status` | Server + Appium + device summary | `./cajunctl status` |
+| `version` | API version | `./cajunctl version` |
+| `screenshot [file]` | Save screenshot (default `/tmp/screenshot.png`) | `./cajunctl screenshot /tmp/s.png` |
+| `tap x y` | Tap at coordinates | `./cajunctl tap 100 200` |
+| `double_tap x y` | Double-tap | `./cajunctl double_tap 100 200` |
+| `long_press x y [ms]` | Long press (default 1000ms) | `./cajunctl long_press 100 200 1500` |
+| `swipe fx fy tx ty [ms]` | Swipe from (fx,fy) to (tx,ty), default 300ms | `./cajunctl swipe 100 500 300 500` |
+| `type text` | Type text into the focused field | `./cajunctl type "hello world"` |
+| `tap_element text` | Find element by label and tap its center | `./cajunctl tap_element "Settings"` |
+| `tap_text text` | OCR-find text on screen and tap it | `./cajunctl tap_text "Sign In"` |
+| `home` | Press the home button | `./cajunctl home` |
+| `launch bundle_id` | Launch an app | `./cajunctl launch com.apple.mobilesafari` |
+| `kill bundle_id` | Terminate an app | `./cajunctl kill com.apple.mobilesafari` |
+| `ocr` | Return all OCR text found on screen | `./cajunctl ocr` |
+| `ui_tree` | Print the accessibility XML tree | `./cajunctl ui_tree` |
+| `open_url url` | Open a URL | `./cajunctl open_url "https://example.com"` |
+| `location lat lon` | Simulate location | `./cajunctl location 37.33 -122.03` |
+| `pasteboard text` | Set clipboard text | `./cajunctl pasteboard "copied"` |
+| `assert_exists text [ms]` | Wait for text to appear (default 5000ms) | `./cajunctl assert_exists "OK"` |
+| `wait_stable` | Wait for the screen to stop changing (5s) | `./cajunctl wait_stable` |
+| `battery` | Battery level/state via WDA | `./cajunctl battery` |
+| `screen_size` | Logical screen dimensions | `./cajunctl screen_size` |
+
+Examples:
+
+```bash
+./cajunctl devices
+./cajunctl launch com.apple.mobilesafari
+./cajunctl open_url "https://example.com"
+./cajunctl wait_stable
+./cajunctl screenshot /tmp/home.png
+./cajunctl tap_text "Allow"
+```
+
+---
+
+## HTTP API reference
+
+- **Base URL:** `http://127.0.0.1:7070`
+- **Content type:** `application/json` for request/response bodies (screenshot returns a
+  binary image).
+- **Auth:** none. The server binds to loopback only.
+- **Device addressing:** `{udid}` is the device identifier from `GET /devices`. Real device
+  UDIDs are long hex strings (e.g. `00008130-000C58820232001C`); simulator UDIDs are UUIDs
+  (e.g. `4B8F3B2B-9E2C-4B2C-9B2C-2B8F3B2B9E2C`).
+
+Set a device variable once for the examples below:
+
+```bash
+UDID=$(curl -s http://127.0.0.1:7070/devices | python3 -c \
+  "import json,sys; print(json.load(sys.stdin)[0]['udid'])")
+```
+
+### Server
+
+#### `GET /status`
+Server, Appium, and device summary.
+
+```bash
+curl -s http://127.0.0.1:7070/status
+```
+
+```json
+{"appium_running":true,"devices_total":2,"devices_booted":1,"wda_sessions":1}
+```
+
+#### `GET /version`
+API version string.
+
+```bash
+curl -s http://127.0.0.1:7070/version
+```
+
+```json
+{"version":"1.0.0","api":"cajuncontrol"}
+```
+
+#### `GET /devices`
+All devices (simulators + real), real devices first. Refreshes the device list first.
+
+```bash
+curl -s http://127.0.0.1:7070/devices
+```
+
+```json
+[
+  {
+    "udid": "00008130-000C58820232001C",
+    "name": "Tim's iPhone",
+    "state": "Booted",
+    "runtime": "iOS 26.6",
+    "isSimulator": false,
+    "osVersion": "iOS 26.6"
+  },
+  {
+    "udid": "4B8F3B2B-9E2C-4B2C-9B2C-2B8F3B2B9E2C",
+    "name": "iPhone 17 Pro",
+    "state": "Shutdown",
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-0",
+    "isSimulator": true,
+    "osVersion": "iOS 26.0"
+  }
+]
+```
+
+### Device state (simulators)
+
+#### `POST /devices/{udid}/boot`
+Boot a simulator.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/boot
+```
+
+```json
+{"success":true}
+```
+
+#### `POST /devices/{udid}/shutdown`
+Shut down a simulator.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/shutdown
+```
+
+```json
+{"success":true}
+```
+
+### Screen, gestures & input
+
+#### `GET /devices/{udid}/screenshot`
+Return a PNG (simulators, or WDA PNG) or JPEG (MJPEG fallback) image.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/screenshot -o screen.png
+file screen.png
+```
+
+#### `GET /devices/{udid}/screenshot/stream`
+Not implemented — returns `501`. Poll `GET /screenshot` instead.
+
+```json
+{"error":"MJPEG streaming not implemented — poll GET /screenshot instead"}
+```
+
+#### `POST /devices/{udid}/tap`
+Tap at pixel/logical coordinates. Accepts integer or float (truncated).
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/tap \
+  -H 'Content-Type: application/json' -d '{"x":100,"y":200}'
+```
+
+```json
+{"success":true}
+```
+
+#### `POST /devices/{udid}/double_tap`
+Double-tap at coordinates.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/double_tap \
+  -H 'Content-Type: application/json' -d '{"x":100,"y":200}'
+```
+
+#### `POST /devices/{udid}/long_press`
+Press and hold. `duration_ms` defaults to `1000`.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/long_press \
+  -H 'Content-Type: application/json' -d '{"x":100,"y":200,"duration_ms":1500}'
+```
+
+#### `POST /devices/{udid}/swipe`
+Swipe from one point to another. `duration_ms` defaults to `300`.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/swipe \
+  -H 'Content-Type: application/json' \
+  -d '{"from_x":100,"from_y":500,"to_x":300,"to_y":500,"duration_ms":400}'
+```
+
+#### `POST /devices/{udid}/pinch`
+Two-finger pinch centered at (x,y). `scale < 1` pinches in (zoom out), `scale > 1` spreads
+(zoom in).
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/pinch \
+  -H 'Content-Type: application/json' -d '{"x":195,"y":422,"scale":0.5}'
+```
+
+#### `POST /devices/{udid}/type`
+Type text into the focused element.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/type \
+  -H 'Content-Type: application/json' -d '{"text":"hello world"}'
+```
+
+#### `POST /devices/{udid}/press_key`
+Press a hardware key. Supported names: `home`, `volumeup`, `volumedown` (real devices only),
+`power`/`lock` (maps to `mobile: lock`), `action`, `camera`.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/press_key \
+  -H 'Content-Type: application/json' -d '{"key":"home"}'
+```
+
+#### `POST /devices/{udid}/orientation`
+Set device orientation. Values: `portrait`, `landscape`, `landscape_left`,
+`landscape_right`, `portrait_upside_down`.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/orientation \
+  -H 'Content-Type: application/json' -d '{"orientation":"portrait"}'
+```
+
+#### `POST /devices/{udid}/home`
+Press the home button (same as `press_key` with `home`).
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/home -H 'Content-Type: application/json' -d '{}'
+```
+
+#### `POST /devices/{udid}/keyboard/dismiss`
+Dismiss the software keyboard.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/keyboard/dismiss
+```
+
+### Elements, UI tree & assertions
+
+#### `GET /devices/{udid}/ui_tree`
+The XML accessibility tree (via WDA `source`).
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/ui_tree
+```
+
+```json
+{"value":"<AppiumAUT>...</AppiumAUT>"}
+```
+
+#### `GET /devices/{udid}/element`
+Find an element by label/text and return its bounding box. Uses partial, case-insensitive
+matching. (Note: this is a GET with a JSON body.)
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/element \
+  -H 'Content-Type: application/json' -d '{"text":"Settings"}'
+```
+
+```json
+{"found":true,"x":195,"y":844,"width":390,"height":120}
+```
+
+Not found:
+
+```json
+{"found":false}
+```
+
+#### `POST /devices/{udid}/tap_element`
+Find an element by label and tap its center. `404` if not found.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/tap_element \
+  -H 'Content-Type: application/json' -d '{"text":"Settings"}'
+```
+
+```json
+{"success":true}
+```
+
+#### `POST /devices/{udid}/scroll_to`
+Scroll until an element with the given text is visible, then return its coords. `direction`
+defaults to `down`; options: `up`, `down`, `left`, `right`. Uses relative (40%-of-screen)
+scroll steps so it works on any device size.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/scroll_to \
+  -H 'Content-Type: application/json' -d '{"text":"Wi-Fi","direction":"down"}'
+```
+
+```json
+{"success":true,"x":195,"y":300}
+```
+
+Not found:
+
+```json
+{"error":"element not found"}
+```
+
+#### `POST /devices/{udid}/assert_exists`
+Poll for an element with the given text until found or `timeout_ms` (default `5000`)
+elapses. Returns its coords.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/assert_exists \
+  -H 'Content-Type: application/json' -d '{"text":"OK","timeout_ms":5000}'
+```
+
+```json
+{"success":true,"x":195,"y":700}
+```
+
+Timed out:
+
+```json
+{"error":"element not found within timeout"}
+```
+
+#### `POST /devices/{udid}/assert_not_exists`
+Poll until the element is gone or `timeout_ms` (default `3000`) elapses.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/assert_not_exists \
+  -H 'Content-Type: application/json' -d '{"text":"Loading","timeout_ms":3000}'
+```
+
+```json
+{"success":true}
+```
+
+Still present after timeout (`409 Conflict`):
+
+```json
+{"error":"element still present: ..."}
+```
+
+### OCR
+
+#### `POST /devices/{udid}/ocr`
+Run Vision OCR over the current screen. Returns every recognized text box in device logical
+coordinates, with confidence.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/ocr
+```
+
+```json
+[
+  {"text":"Sign In","x":50,"y":400,"width":120,"height":40,"confidence":0.98},
+  {"text":"Continue as Guest","x":50,"y":460,"width":200,"height":40,"confidence":0.91}
+]
+```
+
+#### `POST /devices/{udid}/tap_text`
+OCR-find text on screen and tap it. Useful when an element has no accessibility label.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/tap_text \
+  -H 'Content-Type: application/json' -d '{"text":"Sign In"}'
+```
+
+```json
+{"success":true}
+```
+
+Not found (`404`):
+
+```json
+{"error":"text not found on screen"}
+```
+
+#### `POST /devices/{udid}/wait_stable`
+Wait for the screen to stop changing. Compares screenshots until the pixel difference drops
+below `threshold_percent` (default `2.0`) or `timeout_ms` (default `5000`) elapses.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/wait_stable \
+  -H 'Content-Type: application/json' -d '{"timeout_ms":3000,"threshold_percent":2.0}'
+```
+
+```json
+{"stable":true,"success":true,"note":"heuristic based on PNG byte comparison"}
+```
+
+Fails with `500` if no screenshot could be captured (WDA/simctl down).
+
+### Apps
+
+#### `GET /devices/{udid}/apps`
+List installed apps.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/apps
+```
+
+```json
+[
+  {"bundleId":"com.apple.mobilesafari","name":"Safari"},
+  {"bundleId":"com.apple.Preferences","name":"Settings"}
+]
+```
+
+Real devices may return `501` if WDA app listing isn't available on the installed build.
+
+#### `POST /devices/{udid}/app/launch`
+Launch an app by bundle ID (real devices via WDA).
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/launch \
+  -H 'Content-Type: application/json' -d '{"bundle_id":"com.apple.mobilesafari"}'
+```
+
+```json
+{"success":true}
+```
+
+#### `POST /devices/{udid}/app/kill`
+Terminate an app by bundle ID.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/kill \
+  -H 'Content-Type: application/json' -d '{"bundle_id":"com.apple.mobilesafari"}'
+```
+
+```json
+{"success":true}
+```
+
+### Device info & diagnostics
+
+#### `GET /devices/{udid}/info`
+Device metadata.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/info
+```
+
+```json
+{
+  "name": "iPhone 17 Pro",
+  "udid": "4B8F3B2B-9E2C-4B2C-9B2C-2B8F3B2B9E2C",
+  "state": "Booted",
+  "os_version": "iOS 26.0",
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-0"
+}
+```
+
+`404` if the UDID isn't in the device list.
+
+#### `GET /devices/{udid}/wda_status`
+Whether a live WDA session is cached for this device.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/wda_status
+```
+
+```json
+{"ready":true,"udid":"4B8F3B2B-9E2C-4B2C-9B2C-2B8F3B2B9E2C"}
+```
+
+#### `GET /devices/{udid}/screen_size`
+Logical screen size in points.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/screen_size
+```
+
+```json
+{"width":390,"height":844,"success":true}
+```
+
+#### `GET /devices/{udid}/battery`
+Battery info via WDA `mobile: batteryInfo`. `state`: `1` = unplugged, `2` = charging,
+`3` = full. Falls back to `{"level":-1,"state":0}` on failure.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/battery
+```
+
+```json
+{"level":0.85,"state":2}
+```
+
+### Simulator-specific automation
+
+These use `xcrun simctl` and work on **simulators** only.
+
+#### `POST /devices/{udid}/open_url`
+Open a URL (deep link).
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/open_url \
+  -H 'Content-Type: application/json' -d '{"url":"https://example.com"}'
+```
+
+#### `POST /devices/{udid}/location`
+Simulate the device location.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/location \
+  -H 'Content-Type: application/json' -d '{"lat":37.33,"lon":-122.03}'
+```
+
+#### `DELETE /devices/{udid}/location`
+Clear the simulated location.
+
+```bash
+curl -s -X DELETE http://127.0.0.1:7070/devices/$UDID/location
+```
+
+#### `GET /devices/{udid}/pasteboard`
+Read clipboard text.
+
+```bash
+curl -s http://127.0.0.1:7070/devices/$UDID/pasteboard
+```
+
+```json
+{"text":"copied text"}
+```
+
+#### `POST /devices/{udid}/pasteboard`
+Write clipboard text.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/pasteboard \
+  -H 'Content-Type: application/json' -d '{"text":"copied text"}'
+```
+
+#### `POST /devices/{udid}/push`
+Simulate a push notification (APNs payload for `bundle_id`).
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/push \
+  -H 'Content-Type: application/json' \
+  -d '{"bundle_id":"com.example.app","payload":{"aps":{"alert":"Hello"}}}'
+```
+
+#### `POST /devices/{udid}/privacy`
+Grant/revoke/reset a privacy service for an app. `action`: `grant`, `revoke`, `reset`.
+`service` options: `camera`, `microphone`, `photos`, `location`, `contacts`, `calendar`,
+`reminders`, `bluetooth`, `network`, `speech`, `notifications`.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/privacy \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"grant","service":"camera","bundle_id":"com.example.app"}'
+```
+
+#### `POST /devices/{udid}/status_bar`
+Override the status bar for screenshots. All fields optional.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/status_bar \
+  -H 'Content-Type: application/json' \
+  -d '{"time":"9:41","battery_state":"charging","battery_level":75,"wifi_bars":3}'
+```
+
+#### `DELETE /devices/{udid}/status_bar`
+Restore the default status bar.
+
+```bash
+curl -s -X DELETE http://127.0.0.1:7070/devices/$UDID/status_bar
+```
+
+### Error handling
+
+Common status codes:
+
+| Status | Meaning |
+| ------ | ------- |
+| `200` | Success |
+| `400` | Missing/invalid request body (e.g. `{"error":"missing x,y"}`) |
+| `404` | Route not found, device not found, or element not found |
+| `409` | `assert_not_exists` failed — element still present |
+| `500` | Operation failed (WDA/simctl error) |
+| `501` | Not implemented (e.g. `/screenshot/stream`, real-device `/apps`) |
+| `503` | Service not ready (e.g. no screenshot available) |
+
+---
+
+## Troubleshooting
+
+### Appium not running / WDA session creation failed
+
+Gestures on both simulators and real devices need Appium on `127.0.0.1:4723`. If you see
+errors like `Appium not running on port 4723` or a failed session:
+
+```bash
+# Check Appium is up
+curl -s http://127.0.0.1:4723/status
+
+# If not, start it
+appium --port 4723
+```
+
+The app auto-starts Appium with logs at `/tmp/cajuncontrol-appium.log`:
+
+```bash
+tail -f /tmp/cajuncontrol-appium.log
+```
+
+### Appium not found at known paths
+
+When auto-starting, CajunControl looks for the `appium` binary in:
+`/opt/homebrew/bin`, `/usr/local/bin`, and nvm/volta/asdf shims. If Appium is installed
+elsewhere, either add a symlink or start Appium yourself before launching the app:
+
+```bash
+ln -s "$(which appium)" /usr/local/bin/appium
+```
+
+### WDA session creation failed on a real device
+
+- First connection takes ~30s while WDA builds/launches — be patient.
+- Trust the computer on the device when prompted.
+- Check signing: team `X7RD6R662C` with an **Apple Development** certificate must be
+  configured and the device must be enrolled/registered for development.
+- Pre-build WDA once (see [Real device setup](#real-device-setup-one-time)) to avoid
+  slow auto-provisioning.
+- Do **not** re-enable `allowProvisioningUpdates` — on Xcode 26 it hangs `xcodebuild`.
+
+### Screenshot fails
+
+- Simulator: make sure the simulator is booted (`xcrun simctl list devices | grep Booted`).
+- Real device: the WDA session may be dead. Selecting the device again recreates it;
+  check `GET /devices/{udid}/wda_status`.
+
+### `/screenshot/stream` returns 501
+
+MJPEG streaming isn't implemented. Poll `GET /screenshot` instead.
+
+### Hardware keys don't work
+
+Simulators only support `home` and `lock`. `volumeup`/`volumedown` work on **real devices**
+only.
+
+### `/apps` on a real device returns 501
+
+WDA app listing isn't available in this build combination. Use
+`xcrun devicectl device info files` instead.
+
+### Port 7070 already in use
+
+Another CajunControl instance may be running:
+
+```bash
+lsof -i :7070
+```
+
+### simctl errors ("Unable to find device", "runtime not available")
+
+Make sure Xcode is selected and a simulator runtime is downloaded:
+
+```bash
+xcode-select -p
+xcrun simctl list devices
+```
+
+### The app never shows the server as running
+
+The API only binds once the listener is ready. Check `curl -s http://127.0.0.1:7070/status`.
+If the port is taken by another process, stop it and relaunch.
+
+---
+
+## Development
+
+- The Xcode project is generated from `project.yml` — don't edit `CajunControl.xcodeproj`
+  by hand; run `xcodegen generate`.
+- Sources layout:
+
+  ```
+  Sources/
+    App/          SwiftUI app entry point + app model
+    Core/         simctl, Appium, WDA, OCR controllers
+    Models/       Device + app models
+    Server/       LocalHTTPServer (the HTTP API)
+    Views/        SwiftUI views
+  ```
