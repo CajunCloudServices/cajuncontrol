@@ -53,15 +53,16 @@ actor WDAController {
             "appium:shouldWaitForQuiescence": false,
             "appium:usePrebuiltWDA": false
         ]
-        // Real device: custom bundle ID under user's team to allow auto-provisioning
+        // Real device: signing config auto-detected from keychain / config file
         if !isSimulator {
             alwaysMatch["appium:wdaLocalPort"] = wdaLocalPort
-            alwaysMatch["appium:xcodeOrgId"] = "X7RD6R662C"
             alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
-            // Use a custom bundle ID that Xcode can auto-provision under team X7RD6R662C
-            alwaysMatch["appium:updatedWDABundleId"] = "com.cajun.wdarunner"
             alwaysMatch["appium:usePrebuiltWDA"] = true
-            // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26 (documented bug)
+            // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26
+            if let teamId = CajunControlConfig.shared.xcodeTeamId {
+                alwaysMatch["appium:xcodeOrgId"] = teamId
+            }
+            alwaysMatch["appium:updatedWDABundleId"] = CajunControlConfig.shared.wdaBundleId
         }
         // Note: platformVersion is intentionally omitted — Appium detects it automatically
         let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
