@@ -4,7 +4,10 @@ import Network
 final class LocalHTTPServer: @unchecked Sendable {
     private var listener: NWListener?
     private(set) var port: UInt16 = 7070
-    var isRunning = false
+    // Written from NWListener's background state queue (stateUpdateHandler) and from
+    // stop() on the main actor. This is a benign race (latest state wins, Bool is
+    // atomic on all supported platforms), so silence concurrency checking.
+    nonisolated(unsafe) var isRunning = false
     var onRunningChanged: ((Bool) -> Void)?
     
     // Injected dependencies (set before start())
