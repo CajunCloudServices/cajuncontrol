@@ -53,12 +53,20 @@ else
     fail "screenshot not a PNG (HTTP $code)"
 fi
 
-# --- Test 4: tap at center of screen ------------------------------------------
-sz=$(curl -s "$BASE/devices/$DEVICE/screen_size" 2>/dev/null)
+# --- Test 4: screen_size returns valid dimensions -------------------------------
+code=$(curl -s -o "$TMPDIR_C/screen_size.json" -w '%{http_code}' "$BASE/devices/$DEVICE/screen_size")
+sz=$(cat "$TMPDIR_C/screen_size.json" 2>/dev/null)
 W=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(int(d.get('width',0)))" "$sz" 2>/dev/null)
 H=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(int(d.get('height',0)))" "$sz" 2>/dev/null)
-[ -z "$W" ] || [ "$W" = "0" ] && { W=390; H=844; }
+if [ "$code" = "200" ] && [ -n "$W" ] && [ "$W" -gt 0 ] && [ -n "$H" ] && [ "$H" -gt 0 ]; then
+    pass "screen_size returned dimensions ${W}x${H} (HTTP $code)"
+else
+    fail "screen_size did not return valid dimensions (HTTP $code: $sz)"
+    W=390; H=844
+fi
 X=$((W / 2)); Y=$((H / 2))
+
+# --- Test 5: tap at center of screen ------------------------------------------
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/tap" \
     -H 'Content-Type: application/json' -d "{\"x\":$X,\"y\":$Y}")
 if [ "$code" = "200" ]; then
@@ -67,7 +75,7 @@ else
     fail "tap at center failed → HTTP $code"
 fi
 
-# --- Test 5: home button -------------------------------------------------------
+# --- Test 6: home button -------------------------------------------------------
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/home" \
     -H 'Content-Type: application/json' -d '{}')
 if [ "$code" = "200" ]; then
@@ -76,7 +84,16 @@ else
     fail "home button failed → HTTP $code"
 fi
 
-# --- Test 6: assert_gone — element that definitely does not exist returns 404 ----
+# --- Test 7: scroll direction ----------------------------------------------------
+code=$(curl -s -o "$TMPDIR_C/scroll.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/scroll" \
+    -H 'Content-Type: application/json' -d '{"direction":"down"}')
+if [ "$code" = "200" ] && python3 -c "import json; d=json.load(open('$TMPDIR_C/scroll.json')); assert d.get('success') is True" 2>/dev/null; then
+    pass "scroll direction (down) → HTTP $code"
+else
+    fail "scroll direction failed → HTTP $code: $(tr -d '\n' < "$TMPDIR_C/scroll.json")"
+fi
+
+# --- Test 8: assert_gone — element that definitely does not exist returns 404 ----
 TEXT="__SMOKE_NONEXISTENT_$(date +%s)__"
 code=$(curl -s -o "$TMPDIR_C/assert.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/assert_exists" \
     -H 'Content-Type: application/json' -d "{\"text\":\"$TEXT\",\"timeout_ms\":100}")
@@ -86,7 +103,7 @@ else
     fail "assert_gone: expected HTTP 404 for nonexistent element, got $code"
 fi
 
-# --- Test 7: battery endpoint returns JSON with level ------------------------------
+# --- Test 9: battery endpoint returns JSON with level ------------------------------
 code=$(curl -s -o "$TMPDIR_C/battery.json" -w '%{http_code}' "$BASE/devices/$DEVICE/battery")
 if [ "$code" = "200" ] && python3 -c "import json; d=json.load(open('$TMPDIR_C/battery.json')); assert 'level' in d" 2>/dev/null; then
     pass "battery endpoint returned JSON with level (HTTP $code: $(tr -d '\n' < "$TMPDIR_C/battery.json"))"
@@ -94,7 +111,7 @@ else
     fail "battery endpoint did not return JSON with level (HTTP $code)"
 fi
 
-# --- Test 8: wait_stable ---------------------------------------------------------
+# --- Test 10: wait_stable ---------------------------------------------------------
 code=$(curl -s -o "$TMPDIR_C/stable.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/wait_stable" \
     -H 'Content-Type: application/json' -d '{"timeout_ms":2000}')
 if [ "$code" = "200" ] && python3 -c "import json; json.load(open('$TMPDIR_C/stable.json'))" 2>/dev/null; then
@@ -103,7 +120,7 @@ else
     fail "wait_stable failed → HTTP $code"
 fi
 
-# --- Test 9: cajunctl works ------------------------------------------------------
+# --- Test 11: cajunctl works ------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CAJUNCTL="$SCRIPT_DIR/../cajunctl"
 if [ ! -x "$CAJUNCTL" ]; then
