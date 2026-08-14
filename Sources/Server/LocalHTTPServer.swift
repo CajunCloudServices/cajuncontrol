@@ -54,6 +54,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     var shakeHandler: (@Sendable (_ udid: String) async throws -> Void)?
     
     func start() throws {
+        guard listener == nil else { return }
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { return }
