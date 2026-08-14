@@ -99,9 +99,9 @@ import Observation
             } else {
                 data = try await self.wdaController(for: udid).screenshotViaWDA()
             }
-            // Use actual device logical size from poller; fallback to iPhone 17 Pro default
-            let size = await self.poller.deviceSize
-            return try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
+            // Use actual logical size derived from this screenshot; not shared poller state
+            let size = OCRController.devicePointSize(imageData: data)
+            return try await ocrCtrl.recognize(imageData: data, deviceWidth: size.width, deviceHeight: size.height)
         }
         server.tapTextHandler = { [weak self] udid, text in
             guard let self else { return false }
@@ -112,8 +112,8 @@ import Observation
             } else {
                 data = try await self.wdaController(for: udid).screenshotViaWDA()
             }
-            let size = await self.poller.deviceSize
-            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
+            let size = OCRController.devicePointSize(imageData: data)
+            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: size.width, deviceHeight: size.height)
             guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return false }
             let cx = match.x + match.width / 2
             let cy = match.y + match.height / 2
@@ -129,8 +129,8 @@ import Observation
             } else {
                 data = try await self.wdaController(for: udid).screenshotViaWDA()
             }
-            let size = await self.poller.deviceSize
-            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: Int(size.width), deviceHeight: Int(size.height))
+            let size = OCRController.devicePointSize(imageData: data)
+            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: size.width, deviceHeight: size.height)
             guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return nil }
             let cx = match.x + match.width / 2
             let cy = match.y + match.height / 2

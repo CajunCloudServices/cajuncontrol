@@ -35,7 +35,7 @@ final class ScreenshotPoller: ObservableObject {
                     let w = rep?.pixelsWide ?? Int(nsImg.size.width)
                     let h = rep?.pixelsHigh ?? Int(nsImg.size.height)
                     if w > 0 && h > 0 {
-                        let scale: CGFloat = w > 1200 ? 3 : (w > 800 ? 2 : 1)
+                        let scale: CGFloat = w > 1100 ? 3 : (w > 800 ? 2 : 1)
                         self.deviceSize = CGSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale)
                     }
                     self.currentImage = Image(nsImage: nsImg)

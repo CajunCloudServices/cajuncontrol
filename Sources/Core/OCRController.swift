@@ -12,6 +12,17 @@ struct OCRElement: Codable, Sendable {
 }
 
 final class OCRController: Sendable {
+    static func devicePointSize(imageData: Data) -> (width: Int, height: Int) {
+        guard let src = CGImageSourceCreateWithData(imageData as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            return (393, 852)
+        }
+        let w = cgImage.width
+        let h = cgImage.height
+        let scale = w > 1100 ? 3 : (w > 800 ? 2 : 1)
+        return (w / scale, h / scale)
+    }
+
     // Run Vision OCR on PNG data, return elements in device logical coordinates
     // imageWidth/imageHeight are the PIXEL dimensions of the screenshot
     // deviceWidth/deviceHeight are the LOGICAL point dimensions
