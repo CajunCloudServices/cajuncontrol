@@ -22,7 +22,7 @@ json_str() { printf '%s' "$1" | python3 -c "import sys,json; print(json.dumps(sy
 CMD="$1"; shift
 case "$CMD" in
   # Core
-  screenshot)    curl -s "$BASE/devices/$DEVICE/screenshot" -o "${1:-/tmp/cajun_screenshot.png}" && echo "/tmp/cajun_screenshot.png" ;;
+  screenshot)    OUT="${1:-/tmp/cajun_screenshot.png}"; curl -s "$BASE/devices/$DEVICE/screenshot" -o "$OUT" && echo "$OUT" ;;
   tap)           curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
   tap_element)   curl -s -X POST "$BASE/devices/$DEVICE/tap_element" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   tap_text)      curl -s -X POST "$BASE/devices/$DEVICE/tap_text" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
