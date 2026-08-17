@@ -40,6 +40,8 @@ case "$CMD" in
   # App control
   launch)        curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
   kill)          curl -s -X POST "$BASE/devices/$DEVICE/app/kill" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
+  install)       curl -s -X POST "$BASE/devices/$DEVICE/app/install" -H 'Content-Type: application/json' -d "{\"path\":$(json_str "$1")}" ;;
+  uninstall)     curl -s -X POST "$BASE/devices/$DEVICE/app/uninstall" -H 'Content-Type: application/json' -d "{\"bundleId\":$(json_str "$1")}" ;;
   # Assertions / waiting (useful for agents to gate on UI state)
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
   assert_gone)   curl -s -X POST "$BASE/devices/$DEVICE/assert_not_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-3000}}" ;;
@@ -71,6 +73,7 @@ case "$CMD" in
     echo "           swipe fx fy tx ty [ms]  |  scroll up|down|left|right"
     echo "           long_press x y [ms]  |  double_tap x y  |  pinch x y scale"
     echo "Navigate:  home  |  shake  |  open_url url  |  launch bundle_id  |  kill bundle_id"
+    echo "           install /path/to/app.app  |  uninstall bundle_id"
     echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
     echo "           wait_stable  |  scroll_to text [direction]"
     echo "Device:    location lat lon  |  pasteboard [text]  |  status_bar"

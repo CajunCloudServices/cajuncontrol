@@ -56,6 +56,10 @@ final class LocalHTTPServer: @unchecked Sendable {
     var alertHandler: (@Sendable (_ udid: String, _ action: String) async throws -> Void)?
     var shakeHandler: (@Sendable (_ udid: String) async throws -> Void)?
     
+    // Active simctl recordVideo processes keyed by device UDID (stopped via SIGINT)
+    private let recordingsLock = NSLock()
+    private var recordings: [String: Process] = [:]
+    
     func start() throws {
         guard listener == nil else { return }
         let params = NWParameters.tcp
@@ -370,6 +374,34 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"terminate failed: \(error.localizedDescription)\"}")
+            }
+            
+        case ("POST", "app", "install"):
+            // body: {"path": "/path/to/app.app"} — simulators only
+            guard let ctrl, let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let path = json["path"], !path.isEmpty else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing path\"}")
+                return
+            }
+            do {
+                try await ctrl.installApp(udid, path: path)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"install failed: \(error.localizedDescription)\"}")
+            }
+            
+        case ("POST", "app", "uninstall"):
+            // body: {"bundleId": "com.example.app"} — simulators only
+            guard let ctrl, let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+                  let bundleId = json["bundleId"], !bundleId.isEmpty else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"missing bundleId\"}")
+                return
+            }
+            do {
+                try await ctrl.uninstallApp(udid, bundleId: bundleId)
+                sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"uninstall failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "long_press", ""):
@@ -804,6 +836,51 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"shake failed: \(error.localizedDescription)\"}")
             }
 
+        case ("POST", "record", "start"):
+            // body: {"path": "/tmp/cajun_record.mov"} — output path (optional)
+            guard let ctrl = ctrl else {
+                sendResponse(connection: connection, status: 503, body: "{\"error\":\"controller not ready\"}")
+                return
+            }
+            let outPath: String
+            if let body,
+               let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+               let path = json["path"], !path.isEmpty {
+                outPath = path
+            } else {
+                outPath = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("cajun_record_\(udid).mov").path
+            }
+            do {
+                // Stop any existing recording first
+                stopRecording(udid: udid)
+                let proc = try ctrl.startVideoRecording(udid: udid, outputPath: outPath)
+                recordingsLock.lock()
+                recordings[udid] = proc
+                recordingsLock.unlock()
+                sendResponse(connection: connection, status: 200,
+                            body: "{\"success\":true,\"path\":\"\(outPath)\",\"pid\":\(proc.processIdentifier)}")
+            } catch {
+                sendResponse(connection: connection, status: 500,
+                            body: "{\"error\":\"record start failed: \(error.localizedDescription)\"}")
+            }
+
+        case ("POST", "record", "stop"):
+            guard let ctrl = ctrl else {
+                sendResponse(connection: connection, status: 503, body: "{\"error\":\"controller not ready\"}")
+                return
+            }
+            recordingsLock.lock()
+            let proc = recordings[udid]
+            recordings[udid] = nil
+            recordingsLock.unlock()
+            guard let proc else {
+                sendResponse(connection: connection, status: 404, body: "{\"error\":\"no active recording\"}")
+                return
+            }
+            ctrl.stopVideoRecording(proc)
+            sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+
         default:
             sendResponse(connection: connection, status: 404, body: "{\"error\":\"route not found\"}")
         }
@@ -877,5 +954,15 @@ final class LocalHTTPServer: @unchecked Sendable {
             i += step
         }
         return Double(diff) / Double(total) * 100
+    }
+    
+    private func stopRecording(udid: String) {
+        recordingsLock.lock()
+        let proc = recordings[udid]
+        recordings[udid] = nil
+        recordingsLock.unlock()
+        if let proc {
+            simulatorController?.stopVideoRecording(proc)
+        }
     }
 }

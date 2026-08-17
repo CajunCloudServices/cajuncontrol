@@ -38,6 +38,7 @@ final class SimulatorController: ObservableObject {
             do {
                 try proc.run()
             } catch {
+                guard completion.claim() else { return }
                 cont.resume(throwing: error)
             }
         }
@@ -70,6 +71,7 @@ final class SimulatorController: ObservableObject {
             do {
                 try proc.run()
             } catch {
+                guard completion.claim() else { return }
                 cont.resume(throwing: error)
             }
         }
@@ -278,6 +280,16 @@ final class SimulatorController: ObservableObject {
         _ = try await runSimctlWithExitCode(["terminate", udid, bundleId])
     }
     
+    nonisolated func installApp(_ udid: String, path: String) async throws {
+        let (_, code) = try await runSimctlWithExitCode(["install", udid, path])
+        if code != 0 { throw SimctlError.nonZeroExit(code, "install failed") }
+    }
+    
+    nonisolated func uninstallApp(_ udid: String, bundleId: String) async throws {
+        let (_, code) = try await runSimctlWithExitCode(["uninstall", udid, bundleId])
+        if code != 0 { throw SimctlError.nonZeroExit(code, "uninstall failed") }
+    }
+    
     nonisolated func listApps(_ udid: String) async throws -> [InstalledApp] {
         // simctl listapps outputs NeXTSTEP plist format; convert to JSON via plutil
         return try await withCheckedThrowingContinuation { cont in
@@ -429,6 +441,12 @@ final class SimulatorController: ObservableObject {
         proc.standardError = Pipe()
         try proc.run()
         return proc
+    }
+    
+    nonisolated func stopVideoRecording(_ process: Process) {
+        // simctl recordVideo finalizes the .mov file when it receives SIGINT
+        process.interrupt()
+        process.waitUntilExit()
     }
 }
 

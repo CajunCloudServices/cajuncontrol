@@ -265,6 +265,8 @@ export CAJUN_DEVICE=<UDID>
 | `shake` | Shake the device | `./cajunctl shake` |
 | `launch bundle_id` | Launch an app | `./cajunctl launch com.apple.mobilesafari` |
 | `kill bundle_id` | Terminate an app | `./cajunctl kill com.apple.mobilesafari` |
+| `install path` | Install an app on a simulator | `./cajunctl install /tmp/MyApp.app` |
+| `uninstall bundle_id` | Uninstall an app from a simulator | `./cajunctl uninstall com.example.app` |
 | `ocr` | Return all OCR text found on screen | `./cajunctl ocr` |
 | `ui_tree` | Print the accessibility XML tree | `./cajunctl ui_tree` |
 | `open_url url` | Open a URL | `./cajunctl open_url "https://example.com"` |
@@ -816,6 +818,62 @@ curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/kill \
 ```json
 {"success":true}
 ```
+
+#### `POST /devices/{udid}/app/install`
+Install an app (.app/.ipa) on a simulator by filesystem path.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/install \
+  -H 'Content-Type: application/json' -d '{"path":"/tmp/MyApp.app"}'
+```
+
+```json
+{"success":true}
+```
+
+`400` if `path` is missing; `500` if simctl install fails (real devices are not supported).
+
+#### `POST /devices/{udid}/app/uninstall`
+Uninstall an app from a simulator by bundle ID.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/uninstall \
+  -H 'Content-Type: application/json' -d '{"bundleId":"com.example.app"}'
+```
+
+```json
+{"success":true}
+```
+
+`400` if `bundleId` is missing; `500` if simctl uninstall fails.
+
+#### `POST /devices/{udid}/record/start`
+Start recording the simulator screen to a `.mov` file. The output path is optional —
+defaults to `<TMPDIR>/cajun_record_<udid>.mov`. If a recording is already active for
+the device, it is stopped first.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/record/start \
+  -H 'Content-Type: application/json' -d '{"path":"/tmp/cajun_record.mov"}'
+```
+
+```json
+{"success":true,"path":"/tmp/cajun_record.mov","pid":12345}
+```
+
+#### `POST /devices/{udid}/record/stop`
+Stop the active screen recording (if any) and finalize the `.mov` file.
+
+```bash
+curl -s -X POST http://127.0.0.1:7070/devices/$UDID/record/stop \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+```json
+{"success":true}
+```
+
+`404` if no recording is active.
 
 ### Device info & diagnostics
 

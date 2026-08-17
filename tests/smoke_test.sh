@@ -131,6 +131,45 @@ else
     fail "cajunctl failed: $out"
 fi
 
+# --- Test 12: app/install rejects missing path (400) --------------------------------
+code=$(curl -s -o "$TMPDIR_C/install.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/app/install" \
+    -H 'Content-Type: application/json' -d '{}')
+if [ "$code" = "400" ]; then
+    pass "app/install with no path → HTTP 400"
+else
+    fail "app/install with no path expected HTTP 400, got $code"
+fi
+
+# --- Test 13: app/uninstall rejects missing bundleId (400) -----------------------------
+code=$(curl -s -o "$TMPDIR_C/uninstall.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/app/uninstall" \
+    -H 'Content-Type: application/json' -d '{}')
+if [ "$code" = "400" ]; then
+    pass "app/uninstall with no bundleId → HTTP 400"
+else
+    fail "app/uninstall with no bundleId expected HTTP 400, got $code"
+fi
+
+# --- Test 14: record/stop with no active recording returns 404 ---------------------------
+code=$(curl -s -o "$TMPDIR_C/recordstop.json" -w '%{http_code}' -X POST "$BASE/devices/$DEVICE/record/stop" \
+    -H 'Content-Type: application/json' -d '{}')
+if [ "$code" = "404" ]; then
+    pass "record/stop with no active recording → HTTP 404"
+else
+    fail "record/stop with no active recording expected HTTP 404, got $code"
+fi
+
+# --- Test 15: cajunctl exposes install/uninstall subcommands -------------------------------
+if "$CAJUNCTL" 2>&1 | grep -q "install"; then
+    pass "cajunctl usage lists install"
+else
+    fail "cajunctl usage does not list install"
+fi
+if "$CAJUNCTL" 2>&1 | grep -q "uninstall"; then
+    pass "cajunctl usage lists uninstall"
+else
+    fail "cajunctl usage does not list uninstall"
+fi
+
 # --- Summary --------------------------------------------------------------------
 echo ""
 echo "== Results: $PASS passed, $FAIL failed"
