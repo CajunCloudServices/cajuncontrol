@@ -57,7 +57,6 @@ final class LocalHTTPServer: @unchecked Sendable {
     var shakeHandler: (@Sendable (_ udid: String) async throws -> Void)?
     
     // Active simctl recordVideo processes keyed by device UDID (stopped via SIGINT)
-    private let recordingsLock = NSLock()
     private var recordings: [String: Process] = [:]
     
     func start() throws {
@@ -859,9 +858,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 // Stop any existing recording first
                 stopRecording(udid: udid)
                 let proc = try ctrl.startVideoRecording(udid: udid, outputPath: outPath)
-                recordingsLock.lock()
                 recordings[udid] = proc
-                recordingsLock.unlock()
                 sendResponse(connection: connection, status: 200,
                             body: "{\"success\":true,\"path\":\"\(outPath)\",\"pid\":\(proc.processIdentifier)}")
             } catch {
@@ -874,10 +871,8 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 503, body: "{\"error\":\"controller not ready\"}")
                 return
             }
-            recordingsLock.lock()
             let proc = recordings[udid]
             recordings[udid] = nil
-            recordingsLock.unlock()
             guard let proc else {
                 sendResponse(connection: connection, status: 404, body: "{\"error\":\"no active recording\"}")
                 return
@@ -961,10 +956,8 @@ final class LocalHTTPServer: @unchecked Sendable {
     }
     
     private func stopRecording(udid: String) {
-        recordingsLock.lock()
         let proc = recordings[udid]
         recordings[udid] = nil
-        recordingsLock.unlock()
         if let proc {
             simulatorController?.stopVideoRecording(proc)
         }
