@@ -35,7 +35,13 @@ final class CajunControlConfig: @unchecked Sendable {
         proc.standardError = Pipe()
         try? proc.run(); proc.waitUntilExit()
         let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        let regex = try? NSRegularExpression(pattern: #"\(([A-Z0-9]{10})\)"#)
+        return parseTeamId(from: output)
+    }
+
+    // Spec: security find-identity -v -p codesigning | grep "Apple Development" | head -1
+    // Team ID is the 10-char code in parens on the Apple Development line (NOT the SHA-1 hash prefix).
+    static func parseTeamId(from output: String) -> String? {
+        let regex = try? NSRegularExpression(pattern: #"Apple Development[^\n]*\(([A-Z0-9]{10})\)"#)
         let ns = output as NSString
         guard let m = regex?.firstMatch(in: output, range: NSRange(location: 0, length: ns.length)) else { return nil }
         return ns.substring(with: m.range(at: 1))
