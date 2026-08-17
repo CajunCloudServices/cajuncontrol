@@ -272,7 +272,7 @@ export CAJUN_DEVICE=<UDID>
 | `sleep <ms>` | Sleep locally (no server call) | `./cajunctl sleep 1500` |
 | `launch bundle_id` | Launch an app | `./cajunctl launch com.apple.mobilesafari` |
 | `kill bundle_id` | Terminate an app | `./cajunctl kill com.apple.mobilesafari` |
-| `install path` | Install an app on a simulator | `./cajunctl install /tmp/MyApp.app` |
+| `install [path]` | Install an app. Real device → `xcrun devicectl device install app`; no path → newest iphoneos `.app` in DerivedData | `./cajunctl install` or `./cajunctl install /tmp/MyApp.app` |
 | `uninstall bundle_id` | Uninstall an app from a simulator | `./cajunctl uninstall com.example.app` |
 | `ocr` | Return all OCR text found on screen | `./cajunctl ocr` |
 | `ui_tree` | Print the accessibility XML tree | `./cajunctl ui_tree` |
@@ -835,7 +835,9 @@ curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/kill \
 ```
 
 #### `POST /devices/{udid}/app/install`
-Install an app (.app/.ipa) on a simulator by filesystem path.
+Install an app (.app/.ipa) on a simulator by filesystem path. Simulator-only —
+the `cajunctl install` CLI routes **real devices** through
+`xcrun devicectl device install app --device $UDID <path>` instead.
 
 ```bash
 curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/install \
@@ -846,7 +848,7 @@ curl -s -X POST http://127.0.0.1:7070/devices/$UDID/app/install \
 {"success":true}
 ```
 
-`400` if `path` is missing; `500` if simctl install fails (real devices are not supported).
+`400` if `path` is missing; `500` if simctl install fails (real devices are not supported — use `cajunctl install`, which falls back to devicectl).
 
 #### `POST /devices/{udid}/app/uninstall`
 Uninstall an app from a simulator by bundle ID.

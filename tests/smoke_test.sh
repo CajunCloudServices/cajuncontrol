@@ -202,6 +202,27 @@ else
     fail "cajunctl screenshot echoed '$out' (expected '$CUSTOM_SHOT')"
 fi
 
+# --- Test 15d: cajunctl install auto-discovers newest iphoneos .app in DerivedData ----------------
+FAKE_DD="$TMPDIR_C/DerivedData/FakeProj/Build/Products/Debug-iphoneos/FakeApp.app"
+mkdir -p "$FAKE_DD"
+touch "$FAKE_DD/FakeApp"
+DISCOVERED=$(CAJUN_DERIVED_DATA="$TMPDIR_C/DerivedData" CAJUN_DEVICE="$DEVICE" "$CAJUNCTL" install 2>&1 >/dev/null || true)
+if printf '%s' "$DISCOVERED" | grep -q "$FAKE_DD"; then
+    pass "cajunctl install auto-discovers newest iphoneos .app ($DISCOVERED)"
+else
+    fail "cajunctl install auto-discovery → stderr: $DISCOVERED"
+fi
+
+# --- Test 15e: cajunctl install with empty DerivedData errors cleanly (no app found) ----------------
+EMPTY_DD="$TMPDIR_C/DerivedDataEmpty"
+mkdir -p "$EMPTY_DD"
+NOTFOUND=$(CAJUN_DERIVED_DATA="$EMPTY_DD" CAJUN_DEVICE="$DEVICE" "$CAJUNCTL" install 2>&1 >/dev/null || true)
+if printf '%s' "$NOTFOUND" | grep -q "no app path given and no iphoneos .app found"; then
+    pass "cajunctl install with empty DerivedData reports no app found"
+else
+    fail "cajunctl install with empty DerivedData → stderr: $NOTFOUND"
+fi
+
 # --- Test 16: version endpoint ---------------------------------------------------
 code=$(curl -s -o "$TMPDIR_C/version.json" -w '%{http_code}' "$BASE/version")
 if [ "$code" = "200" ] && python3 -c "import json; d=json.load(open('$TMPDIR_C/version.json')); assert d.get('version') and d.get('api')" 2>/dev/null; then

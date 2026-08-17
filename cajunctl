@@ -23,7 +23,9 @@ usage() {
   echo "Navigate:  home  |  shake  |  alert accept|deny|dismiss  |  open_url url"
   echo "           press_key home|volumeup|volumedown|power  |  orientation portrait|landscape|..."
   echo "           launch bundle_id  |  kill bundle_id"
-  echo "           install /path/to/app.app  |  uninstall bundle_id  |  install-wda"
+  echo "           install [app.app]  |  uninstall bundle_id  |  install-wda [udid]"
+  echo "           install: no path → newest iphoneos .app in DerivedData; real device → devicectl"
+  echo "           install-wda: clone/build/install WebDriverAgent for a real iPhone (no arg → current device)"
   echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
   echo "           wait_stable  |  scroll_to text [direction]"
   echo "Device:    location lat lon  |  privacy grant|revoke|reset service bundle_id"
@@ -65,6 +67,39 @@ fi
 # JSON-safe string encoding
 json_str() { printf '%s' "$1" | python3 -c "import sys,json; print(json.dumps(sys.stdin.read()), end='')"; }
 
+# Find the newest built iphoneos .app under DerivedData.
+# Honors CAJUN_DERIVED_DATA as the DerivedData root (default: ~/Library/...).
+# "Newest" = the bundle containing the most recently modified file, so
+# incremental builds that touch files in place are picked up correctly.
+# Prints the path, or nothing if none exists.
+find_built_app() {
+  local dd="${CAJUN_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData}"
+  [ -d "$dd" ] || return 1
+  local statfmt
+  if stat -f %m "$dd" >/dev/null 2>&1; then statfmt="-f %m"; else statfmt="-c %Y"; fi
+  local best="" best_t=0
+  local d t
+  while IFS= read -r -d '' d; do
+    t=$(find "$d" -type f -print0 2>/dev/null | xargs -0 stat $statfmt 2>/dev/null | sort -rn | head -1)
+    [ -z "$t" ] && t=0
+    if [ "$t" -gt "$best_t" ]; then best_t="$t"; best="$d"; fi
+  done < <(find "$dd" -path '*/Build/Products/*-iphoneos/*.app' -type d -print0 2>/dev/null)
+  printf '%s' "$best"
+}
+
+# Prints "yes" if the UDID belongs to a real device, "no" otherwise.
+is_real_device() {
+  local udid="$1"
+  curl -s "$BASE/devices" | python3 -c "
+import json,sys
+for d in json.load(sys.stdin):
+    if d.get('udid') == '$udid':
+        print('yes' if not d.get('isSimulator', True) else 'no')
+        sys.exit(0)
+print('no')
+" 2>/dev/null
+}
+
 CMD="$1"; shift
 case "$CMD" in
   # Core
@@ -89,7 +124,22 @@ case "$CMD" in
   # App control
   launch)        curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
   kill)          curl -s -X POST "$BASE/devices/$DEVICE/app/kill" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
-  install)       curl -s -X POST "$BASE/devices/$DEVICE/app/install" -H 'Content-Type: application/json' -d "{\"path\":$(json_str "$1")}" ;;
+  install)       APP="${1:-}"
+                 if [ -z "$APP" ]; then
+                   APP=$(find_built_app)
+                   if [ -z "$APP" ]; then
+                     echo "cajunctl: no app path given and no iphoneos .app found in DerivedData" >&2
+                     echo "          build first (xcodebuild ... -sdk iphoneos) or pass the .app path" >&2
+                     usage
+                   fi
+                   echo "cajunctl: using newest DerivedData app: $APP" >&2
+                 fi
+                 if [ "$(is_real_device "$DEVICE")" = "yes" ]; then
+                   # Real devices can't use simctl — install via devicectl
+                   xcrun devicectl device install app --device "$DEVICE" "$APP"
+                 else
+                   curl -s -X POST "$BASE/devices/$DEVICE/app/install" -H 'Content-Type: application/json' -d "{\"path\":$(json_str "$APP")}"
+                 fi ;;
   uninstall)     curl -s -X POST "$BASE/devices/$DEVICE/app/uninstall" -H 'Content-Type: application/json' -d "{\"bundleId\":$(json_str "$1")}" ;;
   # Assertions / waiting (useful for agents to gate on UI state)
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
