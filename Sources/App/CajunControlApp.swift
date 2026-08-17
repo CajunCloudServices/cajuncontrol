@@ -12,7 +12,16 @@ struct CajunControlApp: App {
         .commands {
             CommandGroup(replacing: .help) {
                 Button("API Reference") {
-                    NSWorkspace.shared.open(URL(string: "http://localhost:7070/devices")!)
+                    // /devices returns raw JSON — open the README instead, which
+                    // contains the full HTTP API reference.
+                    let readmeURL = URL(fileURLWithPath: #filePath)
+                        .deletingLastPathComponent()  // Sources/App
+                        .deletingLastPathComponent()  // Sources
+                        .deletingLastPathComponent()  // repo root
+                        .appendingPathComponent("README.md")
+                    if FileManager.default.fileExists(atPath: readmeURL.path) {
+                        NSWorkspace.shared.open(readmeURL)
+                    }
                 }
             }
         }

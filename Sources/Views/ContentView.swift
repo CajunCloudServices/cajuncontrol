@@ -9,7 +9,12 @@ struct ContentView: View {
         NavigationSplitView {
             DeviceListView(controller: model.controller, selectedId: Binding(
                 get: { model.selectedDevice?.id },
-                set: { _ in }
+                set: { newId in
+                    if let newId,
+                       let device = model.controller.devices.first(where: { $0.udid == newId }) {
+                        model.selectDevice(device)
+                    }
+                }
             )) { device in
                 model.selectDevice(device)
             }

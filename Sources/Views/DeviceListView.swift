@@ -35,7 +35,9 @@ struct DeviceListView: View {
                                       try? await controller.boot(device.udid)
                                       try? await Task.sleep(nanoseconds: 2_000_000_000)
                                       await controller.refresh()
-                                      onSelect(device)
+                                      if let booted = controller.devices.first(where: { $0.udid == device.udid }) {
+                                          onSelect(booted)
+                                      }
                                   }
                               },
                               onShutdown: {
