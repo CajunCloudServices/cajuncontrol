@@ -294,7 +294,9 @@ actor WDAController {
         }
 
         // Get element rect
-        let rectUrl = URL(string: "\(base)/session/\(sid)/element/\(elementId)/rect")!
+        guard let rectUrl = URL(string: "\(base)/session/\(sid)/element/\(elementId)/rect") else {
+            throw WDAError.malformedURL("element rect URL could not be constructed from elementId \(elementId) (base: \(base), sid: \(sid))")
+        }
         var rectReq = URLRequest(url: rectUrl)
         rectReq.timeoutInterval = 10
         let (rectData, rectResp) = try await URLSession.shared.data(for: rectReq)
@@ -372,7 +374,9 @@ actor WDAController {
     // is unavailable on the session.
     func scrollInDirection(_ direction: String) async throws {
         let dir = direction.lowercased()
-        guard ["up", "down", "left", "right"].contains(dir) else { return }
+        guard ["up", "down", "left", "right"].contains(dir) else {
+            throw WDAError.invalidDirection(direction)
+        }
         let (base, sid) = try await wdaBaseURL()
         let body: [String: Any] = [
             "script": "mobile: scroll",
@@ -596,4 +600,6 @@ enum WDAError: Error, Sendable {
     case elementNotFound(String)
     case elementStillPresent(String)
     case unsupportedKey(String)
+    case invalidDirection(String)
+    case malformedURL(String)
 }

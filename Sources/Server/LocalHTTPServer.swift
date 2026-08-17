@@ -541,6 +541,8 @@ final class LocalHTTPServer: @unchecked Sendable {
             do {
                 try await scrollHandler?(udid, direction)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch WDAError.invalidDirection(let dir) {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"invalid direction '\(dir)'. Must be one of: up, down, left, right\"}")
             } catch {
                 sendResponse(connection: connection, status: 500, body: "{\"error\":\"scroll failed: \(error.localizedDescription)\"}")
             }
