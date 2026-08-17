@@ -90,3 +90,72 @@ cajunctl screenshot    # visual confirm
 `ocr` `find text` `ui_tree` `screen_size` `battery` `location lat lon`  
 `pasteboard [text]` `status_bar` `push bundle [msg]` `shake` `privacy action service bundle_id`  
 `keyboard key` `keyboard/dismiss` `sleep <ms>` `alert accept|deny|dismiss` `devices` `status` `version`
+
+## HTTP API endpoints
+
+All device actions are under `POST /devices/{udid}/<action>`. Auth is none (loopback-only listener on `127.0.0.1:7070`).
+
+**Global (no device):**
+- `GET /version`
+- `GET /status`
+- `GET /devices`
+
+**Device lifecycle:**
+- `POST /devices/{udid}/boot`
+- `POST /devices/{udid}/shutdown`
+
+**Screen capture:**
+- `GET /devices/{udid}/screenshot` — PNG/JPEG bytes
+- `GET /devices/{udid}/screenshot/diff` — `{"diff_percent", "stable"}` (animation detection)
+- `GET /devices/{udid}/screenshot/stream` — not implemented (501)
+
+**Reading the screen:**
+- `GET /devices/{udid}/ui_tree` — XML accessibility tree
+- `POST /devices/{udid}/ocr` — list of recognized elements
+- `GET /devices/{udid}/element` — body `{"text"}` → coords (via UI tree)
+- `POST /devices/{udid}/find_text` — body `{"text"}` → `{"found", x, y, matched}` (OCR-based)
+- `POST /devices/{udid}/wait_stable` — waits for screen to stop animating
+
+**Touch & input:**
+- `POST /devices/{udid}/tap` — body `{"x", "y"}`
+- `POST /devices/{udid}/double_tap` — body `{"x", "y"}`
+- `POST /devices/{udid}/long_press` — body `{"x", "y", "duration_ms"?}`
+- `POST /devices/{udid}/swipe` — body `{"from_x", "from_y", "to_x", "to_y", "duration_ms"?}`
+- `POST /devices/{udid}/pinch` — body `{"x", "y", "scale"}`
+- `POST /devices/{udid}/type` — body `{"text"}`
+- `POST /devices/{udid}/press_key` — body `{"key"}`
+- `POST /devices/{udid}/keyboard` — body `{"key"}` (keyboard key tap)
+- `POST /devices/{udid}/keyboard/dismiss` — dismiss the keyboard
+- `POST /devices/{udid}/orientation` — body `{"orientation"}`
+
+**Elements & scrolling:**
+- `POST /devices/{udid}/tap_element` — body `{"text"}` → 404 if not found
+- `POST /devices/{udid}/tap_text` — body `{"text"}` (OCR-based tap)
+- `POST /devices/{udid}/scroll` — body `{"direction"}` (up/down/left/right)
+- `POST /devices/{udid}/scroll_to` — body `{"text", "direction"?}` → coords or 404
+- `POST /devices/{udid}/assert_exists` — body `{"text", "timeout_ms"?}` → coords or 404
+- `POST /devices/{udid}/assert_not_exists` — body `{"text", "timeout_ms"?}` → 409 if still present
+
+**Apps & navigation:**
+- `GET /devices/{udid}/apps` — installed apps
+- `POST /devices/{udid}/app/launch` — body `{"bundle_id"}`
+- `POST /devices/{udid}/app/kill` — body `{"bundle_id"}`
+- `POST /devices/{udid}/home` — press home button
+- `POST /devices/{udid}/open_url` — body `{"url"}` (deep link)
+- `POST /devices/{udid}/shake` — shake device
+
+**Device state:**
+- `GET /devices/{udid}/info` — device info dict
+- `GET /devices/{udid}/screen_size` — `{"width", "height"}`
+- `GET /devices/{udid}/battery` — battery info dict
+- `GET /devices/{udid}/wda_status` — WebDriverAgent readiness
+- `POST /devices/{udid}/location` — body `{"lat", "lon"}`
+- `DELETE /devices/{udid}/location` — clear simulated location
+- `POST /devices/{udid}/status_bar` — body `{"time"?, "battery_state"?, "battery_level"?, "wifi_bars"?}`
+- `DELETE /devices/{udid}/status_bar` — restore default status bar
+
+**Misc:**
+- `GET/POST /devices/{udid}/pasteboard` and `GET/POST /devices/{udid}/clipboard` — read/`{"text"}` set clipboard
+- `POST /devices/{udid}/push` — body `{"bundle_id", "payload"}` (simulate push notification)
+- `POST /devices/{udid}/privacy` — body `{"action", "service", "bundle_id"}` (reset privacy permission)
+- `POST /devices/{udid}/alert/accept` | `/deny` | `/dismiss` — respond to system alert
