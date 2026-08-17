@@ -57,7 +57,12 @@ final class LocalHTTPServer: @unchecked Sendable {
     var shakeHandler: (@Sendable (_ udid: String) async throws -> Void)?
     
     // Active simctl recordVideo processes keyed by device UDID (stopped via SIGINT)
-    private var recordings: [String: Process] = [:]
+    // Protect with a serial queue — safe from async contexts unlike NSLock
+    private let recordingsQueue = DispatchQueue(label: "cajuncontrol.recordings")
+    private var _recordings: [String: Process] = [:]
+    private func withRecordings<T>(_ body: (inout [String: Process]) -> T) -> T {
+        recordingsQueue.sync { body(&self._recordings) }
+    }
     
     func start() throws {
         guard listener == nil else { return }
@@ -858,7 +863,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 // Stop any existing recording first
                 stopRecording(udid: udid)
                 let proc = try ctrl.startVideoRecording(udid: udid, outputPath: outPath)
-                recordings[udid] = proc
+                withRecordings { $0[udid] = proc }
                 sendResponse(connection: connection, status: 200,
                             body: "{\"success\":true,\"path\":\"\(outPath)\",\"pid\":\(proc.processIdentifier)}")
             } catch {
@@ -871,8 +876,9 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 503, body: "{\"error\":\"controller not ready\"}")
                 return
             }
-            let proc = recordings[udid]
-            recordings[udid] = nil
+            let proc = withRecordings { dict -> Process? in
+                let p = dict[udid]; dict[udid] = nil; return p
+            }
             guard let proc else {
                 sendResponse(connection: connection, status: 404, body: "{\"error\":\"no active recording\"}")
                 return
@@ -956,8 +962,9 @@ final class LocalHTTPServer: @unchecked Sendable {
     }
     
     private func stopRecording(udid: String) {
-        let proc = recordings[udid]
-        recordings[udid] = nil
+        let proc = withRecordings { dict -> Process? in
+            let p = dict[udid]; dict[udid] = nil; return p
+        }
         if let proc {
             simulatorController?.stopVideoRecording(proc)
         }
