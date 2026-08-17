@@ -23,7 +23,7 @@ usage() {
   echo "Navigate:  home  |  shake  |  alert accept|deny|dismiss  |  open_url url"
   echo "           press_key home|volumeup|volumedown|power  |  orientation portrait|landscape|..."
   echo "           launch bundle_id  |  kill bundle_id"
-  echo "           install /path/to/app.app  |  uninstall bundle_id"
+  echo "           install /path/to/app.app  |  uninstall bundle_id  |  install-wda"
   echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
   echo "           wait_stable  |  scroll_to text [direction]"
   echo "Device:    location lat lon  |  privacy grant|revoke|reset service bundle_id"

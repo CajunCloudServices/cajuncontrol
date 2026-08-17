@@ -86,6 +86,7 @@ cajunctl screenshot    # visual confirm
 `screenshot` `tap x y` `tap_element text` `tap_text text` `type text`  
 `swipe fx fy tx ty [ms]` `scroll direction` `long_press x y [ms]` `double_tap x y`  
 `pinch x y scale` `press_key key` `orientation value` `home` `launch bundle` `kill bundle` `open_url url`  
+`install /path/to/app.app` `uninstall bundle` `install-wda`  
 `assert_exists text [ms]` `assert_gone text [ms]` `wait_stable` `scroll_to text`  
 `ocr` `find text` `ui_tree` `screen_size` `battery` `location lat lon`  
 `pasteboard [text]` `status_bar` `push bundle [msg]` `shake` `privacy action service bundle_id`  
