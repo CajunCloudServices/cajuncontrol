@@ -7,15 +7,21 @@ struct ContentView: View {
     
     var body: some View {
         NavigationSplitView {
-            DeviceListView(controller: model.controller, selectedId: Binding(
-                get: { model.selectedDevice?.id },
-                set: { newId in
-                    if let newId,
-                       let device = model.controller.devices.first(where: { $0.udid == newId }) {
-                        model.selectDevice(device)
+            DeviceListView(
+                controller: model.controller,
+                selectedId: Binding(
+                    get: { model.selectedDevice?.id },
+                    set: { newId in
+                        if let newId,
+                           let device = model.controller.devices.first(where: { $0.udid == newId }) {
+                            model.selectDevice(device)
+                        }
                     }
-                }
-            )) { device in
+                ),
+                onCopyWDACommand: { model.copyWDAInstallCommand() },
+                onDismissWDA: { model.dismissWDAInstallBanner() },
+                wdaBannerVisible: model.wdaInstallBannerVisible
+            ) { device in
                 model.selectDevice(device)
             }
             .frame(minWidth: 200)

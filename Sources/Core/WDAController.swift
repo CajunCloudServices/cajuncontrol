@@ -53,15 +53,20 @@ actor WDAController {
             "appium:shouldWaitForQuiescence": false,
             "appium:usePrebuiltWDA": false
         ]
-        // Real device: signing config auto-detected from keychain / config file
+        // Real device: preflight before asking Appium to build/install WDA, so a
+        // missing toolchain / unplugged device / missing signing config fails fast
+        // with a clear message instead of an opaque Appium error.
         if !isSimulator {
+            try await validateRealDevicePreconditions()
             alwaysMatch["appium:wdaLocalPort"] = wdaLocalPort
             alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
             alwaysMatch["appium:usePrebuiltWDA"] = true
             // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26
-            if let teamId = CajunControlConfig.shared.xcodeTeamId {
-                alwaysMatch["appium:xcodeOrgId"] = teamId
+            guard let teamId = CajunControlConfig.shared.xcodeTeamId else {
+                throw WDAError.realDevicePrecondition(
+                    "No Apple Development team ID configured. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
             }
+            alwaysMatch["appium:xcodeOrgId"] = teamId
             alwaysMatch["appium:updatedWDABundleId"] = CajunControlConfig.shared.wdaBundleId
         }
         // Note: platformVersion is intentionally omitted — Appium detects it automatically
@@ -87,6 +92,89 @@ actor WDAController {
             throw WDAError.sessionFailedWithReason("Appium not running on port \(appiumPort). Start with: appium --port \(appiumPort)")
         } catch {
             throw WDAError.sessionFailedWithReason(error.localizedDescription)
+        }
+    }
+
+    // Preflight checks for real-device sessions. Real devices require
+    // xcodebuild (to build/install WDA), a connected+paired device, and an
+    // Apple Development team ID for code signing. Fails fast with a clear
+    // message instead of letting Appium surface an opaque error.
+    private func validateRealDevicePreconditions() async throws {
+        guard await Self.executablePath("xcodebuild") != nil else {
+            throw WDAError.realDevicePrecondition(
+                "xcodebuild not found. Install Xcode, or run 'xcode-select --install' to install Command Line Tools.")
+        }
+        guard CajunControlConfig.shared.xcodeTeamId != nil else {
+            throw WDAError.realDevicePrecondition(
+                "No Apple Development team ID found. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
+        }
+        guard await Self.realDeviceConnected(udid: udid) else {
+            throw WDAError.realDevicePrecondition(
+                "Real device \(udid) is not connected. Plug it in, unlock it, and tap \"Trust\" on the \"Trust This Computer?\" prompt — or target a booted simulator instead.")
+        }
+    }
+
+    // Resolves the full path to a developer tool (e.g. xcodebuild) via
+    // `xcrun --find`, falling back to the standard /usr/bin location.
+    private static func executablePath(_ name: String) async -> String? {
+        let result = await runProcess(executable: "/usr/bin/xcrun", arguments: ["--find", name])
+        if result.exitCode == 0 {
+            let path = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !path.isEmpty { return path }
+        }
+        let fallback = "/usr/bin/\(name)"
+        return FileManager.default.isExecutableFile(atPath: fallback) ? fallback : nil
+    }
+
+    // True when the given UDID shows up in `xcrun devicectl list devices` as
+    // paired and reachable (physically connected or over WiFi, not offline).
+    private static func realDeviceConnected(udid: String) async -> Bool {
+        let tmpURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: tmpURL) }
+        let result = await runProcess(executable: "/usr/bin/xcrun",
+                                      arguments: ["devicectl", "list", "devices", "--json-output", tmpURL.path])
+        guard result.exitCode == 0,
+              let data = try? Data(contentsOf: tmpURL),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = json["result"] as? [String: Any],
+              let devices = list["devices"] as? [[String: Any]] else { return false }
+        for dev in devices {
+            let conn  = dev["connectionProperties"] as? [String: Any] ?? [:]
+            let hw    = dev["hardwareProperties"] as? [String: Any] ?? [:]
+            guard let devUDID = hw["udid"] as? String, devUDID == udid else { continue }
+            let pairingState = conn["pairingState"] as? String ?? ""
+            let tunnelState  = conn["tunnelState"]  as? String ?? ""
+            if pairingState == "paired" && tunnelState != "disconnected" && tunnelState != "unavailable" {
+                return true
+            }
+        }
+        return false
+    }
+
+    // Runs a subprocess to completion (with a timeout guard) and returns its
+    // exit status plus stdout. Runs on a background queue so the actor is never
+    // blocked on a process that may not return.
+    private static func runProcess(executable: String, arguments: [String], timeout: TimeInterval = 10) async -> (exitCode: Int32, output: String) {
+        await withCheckedContinuation { cont in
+            DispatchQueue.global().async {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: executable)
+                proc.arguments = arguments
+                let out = Pipe()
+                proc.standardOutput = out
+                proc.standardError = Pipe()
+                do { try proc.run() } catch {
+                    cont.resume(returning: (127, error.localizedDescription))
+                    return
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                    if proc.isRunning { proc.terminate() }
+                }
+                proc.waitUntilExit()
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                cont.resume(returning: (proc.terminationStatus, String(data: data, encoding: .utf8) ?? ""))
+            }
         }
     }
 
@@ -611,4 +699,21 @@ enum WDAError: Error, Sendable {
     case unsupportedKey(String)
     case invalidDirection(String)
     case malformedURL(String)
+    case realDevicePrecondition(String)
+}
+
+extension WDAError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .sessionFailed:                  return "WebDriverAgent session could not be created"
+        case .sessionFailedWithReason(let r): return r
+        case .requestFailed(let m):           return m
+        case .elementNotFound(let t):         return "Element not found: \(t)"
+        case .elementStillPresent(let t):     return "Element still present: \(t)"
+        case .unsupportedKey(let k):          return "Unsupported key: \(k)"
+        case .invalidDirection(let d):        return "Invalid scroll direction: \(d)"
+        case .malformedURL(let u):            return "Malformed URL: \(u)"
+        case .realDevicePrecondition(let m):  return m
+        }
+    }
 }

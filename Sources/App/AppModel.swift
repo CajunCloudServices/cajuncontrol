@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import Observation
 
 @Observable @MainActor final class AppModel {
@@ -10,6 +11,10 @@ import Observation
     var serverError: String?
     // WDAController is created per device when selected
     var wdaControllers: [String: WDAController] = [:]
+    // Set when a real device is selected but WDA hasn't become ready within the timeout
+    var wdaInstallBannerVisible = false
+    private var wdaMonitorTask: Task<Void, Never>?
+    private let wdaReadyTimeout: TimeInterval = 15
     
     func wdaController(for udid: String) -> WDAController {
         if let c = wdaControllers[udid] { return c }
@@ -330,6 +335,8 @@ import Observation
             wdaControllers.removeValue(forKey: prev.udid)
         }
         selectedDevice = device
+        // Re-run WDA readiness monitoring for the newly selected device
+        startWDAMonitoring(for: device)
         if device.isBooted {
             if device.isSimulator {
                 // Simulator: fast simctl screenshot
@@ -344,6 +351,52 @@ import Observation
             poller.screenshotProvider = nil
             poller.stopPolling()
         }
+    }
+
+    // Monitors WDA readiness for the selected device. For real devices, if WDA
+    // hasn't become ready (a session established) within wdaReadyTimeout seconds,
+    // surfaces a banner telling the user WDA isn't installed, with a button to
+    // copy `cajunctl install-wda`. Simulators and non-booted devices hide the banner.
+    private func startWDAMonitoring(for device: SimDevice) {
+        wdaMonitorTask?.cancel()
+        wdaInstallBannerVisible = false
+        guard !device.isSimulator, device.isBooted else { return }
+        let wda = wdaController(for: device.udid)
+        wdaMonitorTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let deadline = Date().addingTimeInterval(self.wdaReadyTimeout)
+            while !Task.isCancelled {
+                // A session becomes cached only after Appium successfully
+                // negotiates WDA — i.e. WDA is installed and reachable.
+                if await wda.hasSessionId {
+                    self.wdaInstallBannerVisible = false
+                    return
+                }
+                if Date() >= deadline {
+                    self.wdaInstallBannerVisible = true
+                    // Keep watching: hide the banner if WDA becomes ready later
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        if await wda.hasSessionId {
+                            self.wdaInstallBannerVisible = false
+                            return
+                        }
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    // Copies `cajunctl install-wda` to the clipboard so the user can run it.
+    func copyWDAInstallCommand() {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString("cajunctl install-wda", forType: .string)
+    }
+
+    func dismissWDAInstallBanner() {
+        wdaInstallBannerVisible = false
     }
 
     func clearAllSessions() {

@@ -193,9 +193,10 @@ cd WebDriverAgent
 xcodebuild -project WebDriverAgent.xcodeproj \
   -scheme WebDriverAgentRunner \
   -destination "id=<DEVICE_UDID>" \
+  -configuration Debug \
   DEVELOPMENT_TEAM=X7RD6R662C \
-  -allowProvisioningUpdates \
-  build-for-testing
+  CODE_SIGN_STYLE=Automatic \
+  build
 ```
 
 When CajunControl connects to a real device it starts WDA with:
@@ -273,6 +274,7 @@ export CAJUN_DEVICE=<UDID>
 | `launch bundle_id` | Launch an app | `./cajunctl launch com.apple.mobilesafari` |
 | `kill bundle_id` | Terminate an app | `./cajunctl kill com.apple.mobilesafari` |
 | `install [path]` | Install an app. Real device → `xcrun devicectl device install app`; no path → newest iphoneos `.app` in DerivedData | `./cajunctl install` or `./cajunctl install /tmp/MyApp.app` |
+| `install-wda [udid]` | One-time WDA provisioning for a device: clone WebDriverAgent (if missing), build `WebDriverAgentRunner` for it, install. Real iPhones need this before the first session | `./cajunctl install-wda` |
 | `uninstall bundle_id` | Uninstall an app from a simulator | `./cajunctl uninstall com.example.app` |
 | `ocr` | Return all OCR text found on screen | `./cajunctl ocr` |
 | `ui_tree` | Print the accessibility XML tree | `./cajunctl ui_tree` |

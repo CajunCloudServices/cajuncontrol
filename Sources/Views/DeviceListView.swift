@@ -3,6 +3,9 @@ import SwiftUI
 struct DeviceListView: View {
     @ObservedObject var controller: SimulatorController
     @Binding var selectedId: String?
+    var onCopyWDACommand: () -> Void = {}
+    var onDismissWDA: () -> Void = {}
+    var wdaBannerVisible = false
     var onSelect: (SimDevice) -> Void
     
     var body: some View {
@@ -20,6 +23,12 @@ struct DeviceListView: View {
                 .disabled(controller.isRefreshing)
             }
             .padding(10)
+            
+            if wdaBannerVisible {
+                WDAInstallBanner(onCopy: onCopyWDACommand, onDismiss: onDismissWDA)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
+            }
             
             Divider()
             
@@ -90,5 +99,44 @@ struct DeviceRow: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+    }
+}
+
+// Banner shown when a real device is selected but WDA never becomes ready
+// (wda_status ready=false after 15s). Offers a one-click way to copy the
+// install command to the clipboard.
+struct WDAInstallBanner: View {
+    var onCopy: () -> Void
+    var onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text("WDA not installed — run: cajunctl install-wda")
+                .font(.system(size: 11))
+                .foregroundStyle(.primary)
+            Spacer()
+            Button("Copy", action: onCopy)
+                .buttonStyle(.bordered)
+                .font(.system(size: 11))
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .buttonStyle(.borderless)
+            .help("Dismiss")
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.orange.opacity(0.12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color.orange.opacity(0.5), lineWidth: 1)
+                )
+        )
     }
 }

@@ -177,7 +177,24 @@ final class LocalHTTPServer: @unchecked Sendable {
         let udid = pathParts[1]
         let action = pathParts.count >= 3 ? pathParts[2] : ""
         let subAction = pathParts.count >= 4 ? pathParts[3] : ""
-        
+
+        // Real-device routes backed by WDA: if the target is a real iPhone and
+        // WDA reports not-ready, return 503 immediately with install guidance
+        // instead of attempting (and failing) the operation. Simulators always
+        // pass — they don't depend on WDA.
+        let wdaBackedActions: Set<String> = [
+            "screenshot", "ui_tree", "tap", "swipe", "type", "apps",
+            "long_press", "double_tap", "pinch", "press_key", "orientation",
+            "tap_element", "element", "scroll_to", "scroll", "assert_exists",
+            "assert_not_exists", "ocr", "tap_text", "find_text", "wait_stable",
+            "home", "keyboard", "alert", "shake", "screen_size", "battery"
+        ]
+        let appLaunchKill = (action == "app" && ["launch", "kill"].contains(subAction))
+        let isWDA = wdaBackedActions.contains(action) || appLaunchKill
+        if isWDA, subAction != "stream" {
+            guard await wdaReadyGuard(udid: udid, connection: connection) else { return }
+        }
+
         switch (method, action, subAction) {
         case ("POST", "boot", ""):
             // simctl boot only supports simulators — reject real devices up front.
@@ -898,6 +915,21 @@ final class LocalHTTPServer: @unchecked Sendable {
         }
     }
     
+    // Guards a real-device route that needs WDA. For simulators always passes.
+    // For real devices, checks wdaStatusHandler; if not ready, responds 503 with
+    // install guidance and returns false so the caller skips the operation.
+    private func wdaReadyGuard(udid: String, connection: NWConnection) async -> Bool {
+        let isSimulator = await simulatorController?.isSimulatorDevice(udid) ?? true
+        if isSimulator { return true }
+        let status = await wdaStatusHandler?(udid) ?? ["ready": false]
+        guard (status["ready"] as? Bool) == true else {
+            sendResponse(connection: connection, status: 503,
+                        body: "{\"error\":\"WDA not running\",\"hint\":\"cajunctl install-wda then re-select device in app\"}")
+            return false
+        }
+        return true
+    }
+
     private func sendResponse(connection: NWConnection, status: Int,
                               contentType: String = "application/json",
                               body: String) {
