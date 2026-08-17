@@ -263,6 +263,13 @@ export CAJUN_DEVICE=<UDID>
 | `find_text text` | OCR-find text, return coords without tapping | `./cajunctl find_text "Submit"` |
 | `home` | Press the home button | `./cajunctl home` |
 | `shake` | Shake the device | `./cajunctl shake` |
+| `alert accept\|deny\|dismiss` | Handle a system alert | `./cajunctl alert accept` |
+| `press_key key` | Press hardware key (home, volumeup, volumedown, power) | `./cajunctl press_key home` |
+| `orientation value` | Set device orientation (portrait, landscape, ...) | `./cajunctl orientation landscape` |
+| `privacy action service bundle_id` | Grant/revoke/reset a privacy service | `./cajunctl privacy grant camera com.apple.mobilesafari` |
+| `keyboard key` | Press a special keyboard key (return, tab, delete, escape) | `./cajunctl keyboard return` |
+| `keyboard/dismiss` | Dismiss the software keyboard | `./cajunctl keyboard/dismiss` |
+| `sleep <ms>` | Sleep locally (no server call) | `./cajunctl sleep 1500` |
 | `launch bundle_id` | Launch an app | `./cajunctl launch com.apple.mobilesafari` |
 | `kill bundle_id` | Terminate an app | `./cajunctl kill com.apple.mobilesafari` |
 | `install path` | Install an app on a simulator | `./cajunctl install /tmp/MyApp.app` |

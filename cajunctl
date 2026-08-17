@@ -33,9 +33,12 @@ case "$CMD" in
   long_press)    curl -s -X POST "$BASE/devices/$DEVICE/long_press" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"duration_ms\":${3:-1000}}" ;;
   double_tap)    curl -s -X POST "$BASE/devices/$DEVICE/double_tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
   pinch)         curl -s -X POST "$BASE/devices/$DEVICE/pinch" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"scale\":$3}" ;;
+  press_key)     curl -s -X POST "$BASE/devices/$DEVICE/press_key" -H 'Content-Type: application/json' -d "{\"key\":$(json_str "${1:-home}")}" ;;
+  orientation)   curl -s -X POST "$BASE/devices/$DEVICE/orientation" -H 'Content-Type: application/json' -d "{\"orientation\":$(json_str "${1:-portrait}")}" ;;
   # Navigation
   home)          curl -s -X POST "$BASE/devices/$DEVICE/home" -H 'Content-Type: application/json' -d '{}' ;;
   shake)         curl -s -X POST "$BASE/devices/$DEVICE/shake" -H 'Content-Type: application/json' -d '{}' ;;
+  alert)         ACT="${1:-accept}"; case "$ACT" in accept|deny|dismiss) ;; *) echo "alert: action must be accept, deny, or dismiss"; exit 1 ;; esac; curl -s -X POST "$BASE/devices/$DEVICE/alert/$ACT" -H 'Content-Type: application/json' -d '{}' ;;
   open_url)      curl -s -X POST "$BASE/devices/$DEVICE/open_url" -H 'Content-Type: application/json' -d "{\"url\":$(json_str "$1")}" ;;
   # App control
   launch)        curl -s -X POST "$BASE/devices/$DEVICE/app/launch" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1")}" ;;
@@ -55,6 +58,10 @@ case "$CMD" in
   battery)       curl -s "$BASE/devices/$DEVICE/battery" ;;
   # Device state
   location)      curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
+  privacy)       curl -s -X POST "$BASE/devices/$DEVICE/privacy" -H 'Content-Type: application/json' -d "{\"action\":$(json_str "$1"),\"service\":$(json_str "$2"),\"bundle_id\":$(json_str "$3")}" ;;
+  keyboard)      curl -s -X POST "$BASE/devices/$DEVICE/keyboard" -H 'Content-Type: application/json' -d "{\"key\":$(json_str "$1")}" ;;
+  keyboard/dismiss) curl -s -X POST "$BASE/devices/$DEVICE/keyboard/dismiss" -H 'Content-Type: application/json' -d '{}' ;;
+  sleep)         python3 -c "import time; time.sleep(float('${1:-1000}')/1000)" ;;
   pasteboard)    if [ -n "$1" ]; then curl -s -X POST "$BASE/devices/$DEVICE/pasteboard" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}"; else curl -s "$BASE/devices/$DEVICE/pasteboard"; fi ;;
   status_bar)    curl -s -X POST "$BASE/devices/$DEVICE/status_bar" -H 'Content-Type: application/json' -d '{"time":"9:41","battery_state":"charged","battery_level":100}' ;;
   push)          curl -s -X POST "$BASE/devices/$DEVICE/push" -H 'Content-Type: application/json' -d "{\"bundle_id\":$(json_str "$1"),\"payload\":{\"aps\":{\"alert\":{\"title\":\"Test\",\"body\":$(json_str "${2:-notification}")}}}}" ;;
@@ -72,12 +79,16 @@ case "$CMD" in
     echo "           find_text text (locate only, no tap)"
     echo "           swipe fx fy tx ty [ms]  |  scroll up|down|left|right"
     echo "           long_press x y [ms]  |  double_tap x y  |  pinch x y scale"
-    echo "Navigate:  home  |  shake  |  open_url url  |  launch bundle_id  |  kill bundle_id"
+    echo "Navigate:  home  |  shake  |  alert accept|deny|dismiss  |  open_url url"
+    echo "           press_key home|volumeup|volumedown|power  |  orientation portrait|landscape|..."
+    echo "           launch bundle_id  |  kill bundle_id"
     echo "           install /path/to/app.app  |  uninstall bundle_id"
     echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
     echo "           wait_stable  |  scroll_to text [direction]"
-    echo "Device:    location lat lon  |  pasteboard [text]  |  status_bar"
-    echo "           push bundle_id [message]  |  battery  |  screen_size"
+    echo "Device:    location lat lon  |  privacy grant|revoke|reset service bundle_id"
+    echo "           keyboard return|tab|delete|escape  |  keyboard/dismiss"
+    echo "           pasteboard [text]  |  status_bar  |  push bundle_id [message]"
+    echo "           battery  |  screen_size  |  sleep <ms>"
     echo "Info:      devices  |  status  |  version  |  device"
     exit 1 ;;
 esac

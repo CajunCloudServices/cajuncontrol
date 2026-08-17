@@ -23,9 +23,10 @@ final class OCRController: Sendable {
         return (w / scale, h / scale)
     }
 
-    // Run Vision OCR on PNG data, return elements in device logical coordinates
-    // imageWidth/imageHeight are the PIXEL dimensions of the screenshot
-    // deviceWidth/deviceHeight are the LOGICAL point dimensions
+    // Run Vision OCR on PNG data, return elements in device logical coordinates.
+    // The PIXEL dimensions of the screenshot are read from the image itself.
+    // deviceWidth/deviceHeight are the LOGICAL point dimensions of the TARGET
+    // device being OCR'd — never the currently-selected device's size.
     func recognize(imageData: Data, deviceWidth: Int, deviceHeight: Int) async throws -> [OCRElement] {
         // Use CGImageSource (thread-safe) instead of NSImage (AppKit, main-thread only)
         guard let src = CGImageSourceCreateWithData(imageData as CFData, nil),
@@ -70,5 +71,11 @@ final class OCRController: Sendable {
                 if !resumed { resumed = true; cont.resume(throwing: error) }
             }
         }
+    }
+
+    // Convenience: accepts the target device's logical size directly instead of
+    // requiring the two separate width/height arguments.
+    func recognize(imageData: Data, deviceSize: (width: Int, height: Int)) async throws -> [OCRElement] {
+        try await recognize(imageData: imageData, deviceWidth: deviceSize.width, deviceHeight: deviceSize.height)
     }
 }

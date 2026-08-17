@@ -184,6 +184,24 @@ else
     fail "cajunctl usage does not list uninstall"
 fi
 
+# --- Test 15b: cajunctl usage lists new commands (alert, press_key, orientation, privacy, keyboard, sleep) ---
+for cmd in "alert" "press_key" "orientation" "privacy" "keyboard" "sleep"; do
+    if printf '%s' "$CAJUNCTL_HELP" | grep -q "$cmd"; then
+        pass "cajunctl usage lists $cmd"
+    else
+        fail "cajunctl usage does not list $cmd"
+    fi
+done
+
+# --- Test 15c: cajunctl screenshot echoes the requested output path -------------------------------
+CUSTOM_SHOT="$TMPDIR_C/custom_screenshot.png"
+out=$(CAJUN_DEVICE="$DEVICE" "$CAJUNCTL" screenshot "$CUSTOM_SHOT" 2>&1)
+if [ "$out" = "$CUSTOM_SHOT" ] && [ -s "$CUSTOM_SHOT" ]; then
+    pass "cajunctl screenshot echoes custom path ($out)"
+else
+    fail "cajunctl screenshot echoed '$out' (expected '$CUSTOM_SHOT')"
+fi
+
 # --- Test 16: version endpoint ---------------------------------------------------
 code=$(curl -s -o "$TMPDIR_C/version.json" -w '%{http_code}' "$BASE/version")
 if [ "$code" = "200" ] && python3 -c "import json; d=json.load(open('$TMPDIR_C/version.json')); assert d.get('version') and d.get('api')" 2>/dev/null; then

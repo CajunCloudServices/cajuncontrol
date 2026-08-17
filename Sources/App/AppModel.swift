@@ -19,6 +19,19 @@ import Observation
         wdaControllers[udid] = c
         return c
     }
+
+    // Logical screen size of the TARGET device for OCR coordinate scaling.
+    // Looks up the target device's actual dimensions via WDA (authoritative for
+    // both simulators and real devices), falling back to the pixel-derived
+    // heuristic from the screenshot if WDA is unreachable. Never uses the
+    // currently-selected device's size (poller.deviceSize).
+    private func ocrTargetSize(udid: String, imageData: Data) async -> (width: Int, height: Int) {
+        if let size = try? await wdaController(for: udid).getScreenSize(),
+           size.width > 0, size.height > 0 {
+            return size
+        }
+        return OCRController.devicePointSize(imageData: imageData)
+    }
     
     func start() async {
         // Auto-start Appium if not running
@@ -99,9 +112,10 @@ import Observation
             } else {
                 data = try await self.wdaController(for: udid).screenshotViaWDA()
             }
-            // Use actual logical size derived from this screenshot; not shared poller state
-            let size = OCRController.devicePointSize(imageData: data)
-            return try await ocrCtrl.recognize(imageData: data, deviceWidth: size.width, deviceHeight: size.height)
+            // Scale against the TARGET device's actual logical size, not the
+            // currently-selected device's size.
+            let size = await self.ocrTargetSize(udid: udid, imageData: data)
+            return try await ocrCtrl.recognize(imageData: data, deviceSize: size)
         }
         server.tapTextHandler = { [weak self] udid, text in
             guard let self else { return false }
@@ -112,8 +126,8 @@ import Observation
             } else {
                 data = try await self.wdaController(for: udid).screenshotViaWDA()
             }
-            let size = OCRController.devicePointSize(imageData: data)
-            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: size.width, deviceHeight: size.height)
+            let size = await self.ocrTargetSize(udid: udid, imageData: data)
+            let elements = try await ocrCtrl.recognize(imageData: data, deviceSize: size)
             guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return false }
             let cx = match.x + match.width / 2
             let cy = match.y + match.height / 2
@@ -129,8 +143,8 @@ import Observation
             } else {
                 data = try await self.wdaController(for: udid).screenshotViaWDA()
             }
-            let size = OCRController.devicePointSize(imageData: data)
-            let elements = try await ocrCtrl.recognize(imageData: data, deviceWidth: size.width, deviceHeight: size.height)
+            let size = await self.ocrTargetSize(udid: udid, imageData: data)
+            let elements = try await ocrCtrl.recognize(imageData: data, deviceSize: size)
             guard let match = elements.first(where: { $0.text.localizedCaseInsensitiveContains(text) }) else { return nil }
             let cx = match.x + match.width / 2
             let cy = match.y + match.height / 2
