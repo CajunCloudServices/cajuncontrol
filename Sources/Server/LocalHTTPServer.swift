@@ -172,6 +172,12 @@ final class LocalHTTPServer: @unchecked Sendable {
         
         switch (method, action, subAction) {
         case ("POST", "boot", ""):
+            // simctl boot only supports simulators — reject real devices up front.
+            let isSimulator = await ctrl?.isSimulatorDevice(udid) ?? true
+            guard isSimulator else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"boot/shutdown only supported for simulators\"}")
+                return
+            }
             do {
                 try await ctrl?.boot(udid)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
@@ -180,6 +186,12 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
 
         case ("POST", "shutdown", ""):
+            // simctl shutdown only supports simulators — reject real devices up front.
+            let isSimulator = await ctrl?.isSimulatorDevice(udid) ?? true
+            guard isSimulator else {
+                sendResponse(connection: connection, status: 400, body: "{\"error\":\"boot/shutdown only supported for simulators\"}")
+                return
+            }
             do {
                 try await ctrl?.shutdown(udid)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")

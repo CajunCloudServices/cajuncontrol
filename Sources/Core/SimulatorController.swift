@@ -1,5 +1,8 @@
 import Foundation
 
+// Cap any single simctl invocation at 30s so a hung process can't block an HTTP request forever.
+private let simctlTimeout: TimeInterval = 30
+
 @MainActor
 final class SimulatorController: ObservableObject {
     @Published var devices: [SimDevice] = []
@@ -17,8 +20,17 @@ final class SimulatorController: ObservableObject {
             proc.standardError = errPipe
             // Drain stderr asynchronously to prevent pipe deadlock on large output
             errPipe.fileHandleForReading.readabilityHandler = { fh in _ = fh.availableData }
-            proc.terminationHandler = { p in
+            let completion = TimedOutBox()
+            // Terminate a hung simctl after 30s so the HTTP request fails fast instead of blocking forever.
+            DispatchQueue.global().asyncAfter(deadline: .now() + simctlTimeout) {
+                guard completion.claim() else { return }
                 errPipe.fileHandleForReading.readabilityHandler = nil
+                if proc.isRunning { proc.terminate() }
+                cont.resume(throwing: SimctlError.timedOut)
+            }
+            proc.terminationHandler = { _ in
+                errPipe.fileHandleForReading.readabilityHandler = nil
+                guard completion.claim() else { return }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 let out = String(data: data, encoding: .utf8) ?? ""
                 cont.resume(returning: out)
@@ -41,8 +53,16 @@ final class SimulatorController: ObservableObject {
             proc.standardOutput = pipe
             proc.standardError = errPipe
             errPipe.fileHandleForReading.readabilityHandler = { fh in _ = fh.availableData }
+            let completion = TimedOutBox()
+            DispatchQueue.global().asyncAfter(deadline: .now() + simctlTimeout) {
+                guard completion.claim() else { return }
+                errPipe.fileHandleForReading.readabilityHandler = nil
+                if proc.isRunning { proc.terminate() }
+                cont.resume(throwing: SimctlError.timedOut)
+            }
             proc.terminationHandler = { p in
                 errPipe.fileHandleForReading.readabilityHandler = nil
+                guard completion.claim() else { return }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 let out = String(data: data, encoding: .utf8) ?? ""
                 cont.resume(returning: (out, p.terminationStatus))
@@ -173,12 +193,16 @@ final class SimulatorController: ObservableObject {
 
     // For real devices: grab one JPEG frame from an MJPEG stream (e.g. MobAI's bridge)
     // Scans common ports for a multipart MJPEG stream and returns the first frame.
+    // The scan is capped at 30s so a device with no active stream fails fast instead of
+    // serially probing every port for up to 0.5s each (~150s worst case).
     nonisolated func screenshotFromMJPEGStream() async throws -> Data {
         let candidatePorts = [56362, 56363, 56360, 56361, 57362, 57363]
         let scanRange = Array(56300...56500) + Array(57300...57400)
         let allPorts = candidatePorts + scanRange.filter { !candidatePorts.contains($0) }
+        let scanDeadline = Date().addingTimeInterval(30)
 
         for port in allPorts {
+            guard Date() < scanDeadline else { break }
             guard let url = URL(string: "http://127.0.0.1:\(port)") else { continue }
             var req = URLRequest(url: url)
             req.timeoutInterval = 0.5
@@ -416,6 +440,7 @@ enum CajunError: Error, Sendable {
 
 enum SimctlError: Error, Sendable {
     case nonZeroExit(Int32, String)
+    case timedOut
 }
 
 // Thread-safe boolean box for xctrace timeout — avoids nonisolated(unsafe) data race
@@ -425,4 +450,15 @@ final class TimedOutBox: @unchecked Sendable {
     private var _value = false
     var value: Bool { lock.withLock { _value } }
     func set() { lock.withLock { _value = true } }
+    // Atomically claims the box; returns true only for the first caller. Used to
+    // guarantee a continuation is resumed exactly once when a timeout timer races
+    // a Process terminationHandler.
+    @discardableResult
+    func claim() -> Bool {
+        lock.withLock {
+            if _value { return false }
+            _value = true
+            return true
+        }
+    }
 }
