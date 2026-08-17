@@ -23,8 +23,8 @@ struct ContentView: View {
             HSplitView {
                 ScreenView(poller: model.poller,
                            isRealDevice: model.selectedDevice?.isSimulator == false,
-                           tapX: Int(tapX),
-                           tapY: Int(tapY))
+                           tapX: $tapX,
+                           tapY: $tapY)
                     .frame(minWidth: 250)
                 
                 VStack(spacing: 0) {

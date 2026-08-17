@@ -3,8 +3,8 @@ import SwiftUI
 struct ScreenView: View {
     @ObservedObject var poller: ScreenshotPoller
     var isRealDevice: Bool = false
-    var tapX: Int? = nil
-    var tapY: Int? = nil
+    @Binding var tapX: String
+    @Binding var tapY: String
 
     var body: some View {
         ZStack {
@@ -16,8 +16,14 @@ struct ScreenView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(width: geo.size.width, height: geo.size.height)
+                            .onTapGesture(count: 1, coordinateSpace: .local) { location in
+                                let size = poller.deviceSize
+                                let device = Self.devicePoint(from: location, in: geo.size, deviceSize: size)
+                                tapX = String(Self.clampToDevice(device.x, maxValue: size.width))
+                                tapY = String(Self.clampToDevice(device.y, maxValue: size.height))
+                            }
 
-                        if let tx = tapX, let ty = tapY {
+                        if let tx = Int(tapX), let ty = Int(tapY) {
                             TapCrosshair(
                                 tapX: tx, tapY: ty,
                                 deviceSize: poller.deviceSize,
@@ -41,6 +47,30 @@ struct ScreenView: View {
             }
         }
         .frame(minWidth: 300, minHeight: 500)
+    }
+
+    private static func devicePoint(from viewPoint: CGPoint, in viewSize: CGSize, deviceSize: CGSize) -> CGPoint {
+        let imgAspect = deviceSize.width / deviceSize.height
+        let viewAspect = viewSize.width / viewSize.height
+        let imgW: CGFloat
+        let imgH: CGFloat
+        if imgAspect > viewAspect {
+            imgW = viewSize.width
+            imgH = viewSize.width / imgAspect
+        } else {
+            imgH = viewSize.height
+            imgW = viewSize.height * imgAspect
+        }
+        let offsetX = (viewSize.width - imgW) / 2
+        let offsetY = (viewSize.height - imgH) / 2
+        return CGPoint(
+            x: (viewPoint.x - offsetX) / imgW * deviceSize.width,
+            y: (viewPoint.y - offsetY) / imgH * deviceSize.height
+        )
+    }
+
+    private static func clampToDevice(_ v: CGFloat, maxValue: CGFloat) -> Int {
+        min(max(Int(v.rounded()), 0), Int(maxValue))
     }
 }
 
