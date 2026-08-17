@@ -5,6 +5,52 @@
 BASE="http://localhost:7070"
 DEVICE="${CAJUN_DEVICE:-booted}"
 
+# Bail cleanly when the API is down instead of leaking Python tracebacks
+if ! curl -sf "$BASE/status" >/dev/null 2>&1; then
+  echo "CajunControl is not running (http://localhost:7070)" >&2
+  exit 1
+fi
+
+usage() {
+  echo "cajunctl <cmd> [args]  — CajunControl device automation"
+  echo "CAJUN_DEVICE=<udid> to pick a specific device (default: first booted simulator)"
+  echo ""
+  echo "Capture:   screenshot [file]  |  ocr  |  ui_tree  |  find <text>"
+  echo "Touch:     tap x y  |  tap_element text  |  tap_text text (OCR-based)"
+  echo "           find_text text (locate only, no tap)  |  type <text>"
+  echo "           swipe fx fy tx ty [ms]  |  scroll up|down|left|right"
+  echo "           long_press x y [ms]  |  double_tap x y  |  pinch x y scale"
+  echo "Navigate:  home  |  shake  |  alert accept|deny|dismiss  |  open_url url"
+  echo "           press_key home|volumeup|volumedown|power  |  orientation portrait|landscape|..."
+  echo "           launch bundle_id  |  kill bundle_id"
+  echo "           install /path/to/app.app  |  uninstall bundle_id"
+  echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
+  echo "           wait_stable  |  scroll_to text [direction]"
+  echo "Device:    location lat lon  |  privacy grant|revoke|reset service bundle_id"
+  echo "           keyboard return|tab|delete|escape  |  keyboard/dismiss"
+  echo "           pasteboard [text]  |  status_bar  |  push bundle_id [message]"
+  echo "           battery  |  screen_size  |  sleep <ms>"
+  echo "Info:      devices  |  status  |  version  |  device"
+  exit 1
+}
+
+# Require at least $2 positional args, all numeric; else print usage and exit 1
+need_numeric() {
+  local cmd="$1" min="$2"
+  shift 2
+  if [ "$#" -lt "$min" ]; then
+    echo "cajunctl: '$cmd' requires at least $min numeric argument(s)" >&2
+    usage
+  fi
+  local a
+  for a in "$@"; do
+    if ! [[ "$a" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+      echo "cajunctl: '$cmd' argument '$a' is not numeric" >&2
+      usage
+    fi
+  done
+}
+
 if [ "$DEVICE" = "booted" ]; then
   DEVICE=$(curl -s "$BASE/devices" | python3 -c "
 import json,sys
@@ -23,16 +69,16 @@ CMD="$1"; shift
 case "$CMD" in
   # Core
   screenshot)    OUT="${1:-/tmp/cajun_screenshot.png}"; curl -s "$BASE/devices/$DEVICE/screenshot" -o "$OUT" && echo "$OUT" ;;
-  tap)           curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
+  tap)           need_numeric tap 2 "$@"; curl -s -X POST "$BASE/devices/$DEVICE/tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
   tap_element)   curl -s -X POST "$BASE/devices/$DEVICE/tap_element" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   tap_text)      curl -s -X POST "$BASE/devices/$DEVICE/tap_text" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   find_text)     curl -s -X POST "$BASE/devices/$DEVICE/find_text" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   type)          curl -s -X POST "$BASE/devices/$DEVICE/type" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
-  swipe)         curl -s -X POST "$BASE/devices/$DEVICE/swipe" -H 'Content-Type: application/json' -d "{\"from_x\":$1,\"from_y\":$2,\"to_x\":$3,\"to_y\":$4,\"duration_ms\":${5:-300}}" ;;
+  swipe)         need_numeric swipe 4 "$@"; curl -s -X POST "$BASE/devices/$DEVICE/swipe" -H 'Content-Type: application/json' -d "{\"from_x\":$1,\"from_y\":$2,\"to_x\":$3,\"to_y\":$4,\"duration_ms\":${5:-300}}" ;;
   scroll)        curl -s -X POST "$BASE/devices/$DEVICE/scroll" -H 'Content-Type: application/json' -d "{\"direction\":$(json_str "${1:-down}")}" ;;
-  long_press)    curl -s -X POST "$BASE/devices/$DEVICE/long_press" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"duration_ms\":${3:-1000}}" ;;
-  double_tap)    curl -s -X POST "$BASE/devices/$DEVICE/double_tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
-  pinch)         curl -s -X POST "$BASE/devices/$DEVICE/pinch" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"scale\":$3}" ;;
+  long_press)    need_numeric long_press 2 "$@"; curl -s -X POST "$BASE/devices/$DEVICE/long_press" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"duration_ms\":${3:-1000}}" ;;
+  double_tap)    need_numeric double_tap 2 "$@"; curl -s -X POST "$BASE/devices/$DEVICE/double_tap" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2}" ;;
+  pinch)         need_numeric pinch 3 "$@"; curl -s -X POST "$BASE/devices/$DEVICE/pinch" -H 'Content-Type: application/json' -d "{\"x\":$1,\"y\":$2,\"scale\":$3}" ;;
   press_key)     curl -s -X POST "$BASE/devices/$DEVICE/press_key" -H 'Content-Type: application/json' -d "{\"key\":$(json_str "${1:-home}")}" ;;
   orientation)   curl -s -X POST "$BASE/devices/$DEVICE/orientation" -H 'Content-Type: application/json' -d "{\"orientation\":$(json_str "${1:-portrait}")}" ;;
   # Navigation
@@ -52,12 +98,20 @@ case "$CMD" in
   scroll_to)     curl -s -X POST "$BASE/devices/$DEVICE/scroll_to" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"direction\":\"${2:-down}\"}" ;;
   # Reading state
   ui_tree)       curl -s "$BASE/devices/$DEVICE/ui_tree" | python3 -c "import json,sys; print(json.load(sys.stdin).get('value',''))" ;;
-  ocr)           curl -s -X POST "$BASE/devices/$DEVICE/ocr" | python3 -c "import json,sys; [print(e['text'],e['x'],e['y']) for e in json.load(sys.stdin)]" ;;
+  ocr)           curl -s -X POST "$BASE/devices/$DEVICE/ocr" | python3 -c "
+import json,sys
+data=json.load(sys.stdin)
+if not isinstance(data, list):
+    sys.stderr.write('OCR error: ' + json.dumps(data) + '\n')
+    sys.exit(1)
+for e in data:
+    print(e['text'], e['x'], e['y'])
+" ;;
   find)          curl -s "$BASE/devices/$DEVICE/element" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1")}" ;;
   screen_size)   curl -s "$BASE/devices/$DEVICE/screen_size" ;;
   battery)       curl -s "$BASE/devices/$DEVICE/battery" ;;
   # Device state
-  location)      curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
+  location)      need_numeric location 2 "$@"; curl -s -X POST "$BASE/devices/$DEVICE/location" -H 'Content-Type: application/json' -d "{\"lat\":$1,\"lon\":$2}" ;;
   privacy)       curl -s -X POST "$BASE/devices/$DEVICE/privacy" -H 'Content-Type: application/json' -d "{\"action\":$(json_str "$1"),\"service\":$(json_str "$2"),\"bundle_id\":$(json_str "$3")}" ;;
   keyboard)      curl -s -X POST "$BASE/devices/$DEVICE/keyboard" -H 'Content-Type: application/json' -d "{\"key\":$(json_str "$1")}" ;;
   keyboard/dismiss) curl -s -X POST "$BASE/devices/$DEVICE/keyboard/dismiss" -H 'Content-Type: application/json' -d '{}' ;;
@@ -71,24 +125,5 @@ case "$CMD" in
   version)       curl -s "$BASE/version" ;;
   device)        curl -s "$BASE/devices/$DEVICE/info" ;;
   *)
-    echo "cajunctl <cmd> [args]  — CajunControl device automation"
-    echo "CAJUN_DEVICE=<udid> to pick a specific device (default: first booted simulator)"
-    echo ""
-    echo "Capture:   screenshot [file]  |  ocr  |  ui_tree  |  find <text>"
-    echo "Touch:     tap x y  |  tap_element text  |  tap_text text (OCR-based)"
-    echo "           find_text text (locate only, no tap)"
-    echo "           swipe fx fy tx ty [ms]  |  scroll up|down|left|right"
-    echo "           long_press x y [ms]  |  double_tap x y  |  pinch x y scale"
-    echo "Navigate:  home  |  shake  |  alert accept|deny|dismiss  |  open_url url"
-    echo "           press_key home|volumeup|volumedown|power  |  orientation portrait|landscape|..."
-    echo "           launch bundle_id  |  kill bundle_id"
-    echo "           install /path/to/app.app  |  uninstall bundle_id"
-    echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
-    echo "           wait_stable  |  scroll_to text [direction]"
-    echo "Device:    location lat lon  |  privacy grant|revoke|reset service bundle_id"
-    echo "           keyboard return|tab|delete|escape  |  keyboard/dismiss"
-    echo "           pasteboard [text]  |  status_bar  |  push bundle_id [message]"
-    echo "           battery  |  screen_size  |  sleep <ms>"
-    echo "Info:      devices  |  status  |  version  |  device"
-    exit 1 ;;
+    usage ;;
 esac
