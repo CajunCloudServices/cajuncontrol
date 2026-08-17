@@ -30,7 +30,9 @@ final class ScreenshotPoller: ObservableObject {
                         data = try await simCtrl.screenshot(udid)
                     }
                     // Guard against cancelled task writing stale frame from a switched-away device
-                    guard !Task.isCancelled, let nsImg = NSImage(data: data) else { break }
+                    guard !Task.isCancelled else { break }
+                    // Skip a single bad frame instead of killing the poll loop
+                    guard let nsImg = NSImage(data: data) else { continue }
                     let rep = nsImg.representations.first
                     let w = rep?.pixelsWide ?? Int(nsImg.size.width)
                     let h = rep?.pixelsHigh ?? Int(nsImg.size.height)
