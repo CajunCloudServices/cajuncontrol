@@ -261,19 +261,24 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
             
         case ("GET", "ui_tree", ""):
+            guard let handler = uiTreeHandler else {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"ui tree handler not configured\"}")
+                return
+            }
             do {
-                let src: String
-                if let handler = uiTreeHandler {
-                    src = try await handler(udid)
-                } else {
-                    src = ""
-                }
+                let src = try await handler(udid)
                 let obj = ["value": src]
                 let json = try JSONSerialization.data(withJSONObject: obj)
                 sendResponse(connection: connection, status: 200, contentType: "application/json",
                             bodyData: json)
             } catch {
-                sendResponse(connection: connection, status: 500, body: "{\"error\":\"ui tree failed\"}")
+                let payload: [String: Any] = ["error": "ui tree failed", "detail": error.localizedDescription]
+                if let data = try? JSONSerialization.data(withJSONObject: payload),
+                   let str = String(data: data, encoding: .utf8) {
+                    sendResponse(connection: connection, status: 500, body: str)
+                } else {
+                    sendResponse(connection: connection, status: 500, body: "{\"error\":\"ui tree failed\"}")
+                }
             }
             
         case ("POST", "tap", ""):

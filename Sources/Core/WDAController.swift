@@ -478,9 +478,18 @@ actor WDAController {
         let url = URL(string: "\(base)/session/\(sid)/source")!
         var req = URLRequest(url: url)
         req.timeoutInterval = 30
-        let (data, _) = try await URLSession.shared.data(for: req)
-        guard let resp = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let src = resp["value"] as? String else { return "" }
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else {
+            // Non-200 means session is dead — clear it so next call recreates
+            sessionId = nil
+            lastLivenessCheck = nil
+            throw WDAError.requestFailed("ui tree failed (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "no response body")")
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let src = json["value"] as? String, !src.isEmpty else {
+            throw WDAError.requestFailed("ui tree decode failed: \(String(data: data, encoding: .utf8) ?? "no response body")")
+        }
         return src
     }
 

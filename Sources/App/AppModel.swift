@@ -7,6 +7,7 @@ import Observation
     var server = LocalHTTPServer()
     var selectedDevice: SimDevice?
     var serverRunning = false
+    var serverError: String?
     // WDAController is created per device when selected
     var wdaControllers: [String: WDAController] = [:]
     
@@ -53,7 +54,7 @@ import Observation
             try await self.wdaController(for: udid).typeText(text)
         }
         server.uiTreeHandler = { [weak self] udid in
-            guard let self else { return "" }
+            guard let self else { throw WDAError.requestFailed("app model unavailable") }
             return try await self.wdaController(for: udid).getUITree()
         }
         server.longPressHandler = { [weak self] udid, x, y, dur in
@@ -296,18 +297,29 @@ import Observation
         server.onRunningChanged = { [weak self] running in
             Task { @MainActor [weak self] in self?.serverRunning = running }
         }
-        try? server.start()
+        serverError = nil
+        do {
+            try server.start()
+        } catch {
+            serverError = "Failed to start server: \(error.localizedDescription)"
+        }
         // serverRunning updated via onRunningChanged when NWListener fires .ready
     }
 
     func startServer() {
-        try? server.start()
+        serverError = nil
+        do {
+            try server.start()
+        } catch {
+            serverError = "Failed to start server: \(error.localizedDescription)"
+        }
         // serverRunning updated via onRunningChanged callback
     }
     
     func stopServer() {
         server.stop()
         serverRunning = false
+        serverError = nil
     }
     
     func selectDevice(_ device: SimDevice) {

@@ -33,9 +33,9 @@ struct ContentView: View {
                         Circle()
                             .fill(model.serverRunning ? Color.green : Color.orange)
                             .frame(width: 8, height: 8)
-                        Text(model.serverRunning ? "API: localhost:7070" : "API server stopped")
+                        Text(model.serverError ?? (model.serverRunning ? "API: localhost:7070" : "API server stopped"))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(model.serverError != nil ? Color.red : Color.secondary)
                         Spacer()
                         Button(model.serverRunning ? "Stop" : "Start") {
                             if model.serverRunning {
