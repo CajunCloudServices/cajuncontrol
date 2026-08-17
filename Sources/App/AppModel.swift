@@ -192,8 +192,19 @@ import Observation
         }
         server.screenSizeHandler = { [weak self] udid in
             guard let self else { throw WDAError.sessionFailed }
-            let sz = try await self.wdaController(for: udid).getScreenSize()
-            return (sz.width, sz.height)
+            // WDA is authoritative when reachable; fall back to simctl-derived
+            // known sizes so simulators always return dimensions.
+            if let sz = try? await self.wdaController(for: udid).getScreenSize(),
+               sz.width > 0, sz.height > 0 {
+                return (sz.width, sz.height)
+            }
+            let device = await self.controller.devices.first { $0.udid == udid }
+            if device?.isSimulator != false,
+               let fallback = await self.controller.screenSizeForSimulator(udid: udid),
+               fallback.width > 0, fallback.height > 0 {
+                return (fallback.width, fallback.height)
+            }
+            throw WDAError.requestFailed("screen size unavailable")
         }
         server.wdaScreenshotHandler = { [weak self] udid in
             guard let self else { throw CajunError.screenshotFailed }

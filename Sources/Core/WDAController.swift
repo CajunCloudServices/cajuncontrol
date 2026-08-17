@@ -364,19 +364,42 @@ actor WDAController {
         return try await findElement(text: text).map { ($0.x, $0.y) }
     }
 
-    // Generic scroll: swipes across the screen center in the given direction.
+    // Generic scroll in the given direction. Uses WDA's mobile:scroll command
+    // with a direction parameter (not element-based, so no element reference is
+    // needed — avoids invalid-element errors). Mirrors the execute/sync call
+    // pattern used by pressHomeButton/launchAppViaWDA. Falls back to a
+    // coordinate swipe (same approach as the swipe endpoint) if mobile:scroll
+    // is unavailable on the session.
     func scrollInDirection(_ direction: String) async throws {
-        let sz = try await getScreenSize()
-        let cx = sz.width / 2, cy = sz.height / 2
-        let (fx, fy, tx, ty): (Int, Int, Int, Int)
-        switch direction.lowercased() {
-        case "up":    (fx, fy, tx, ty) = (cx, cy+200, cx, cy-200)
-        case "down":  (fx, fy, tx, ty) = (cx, cy-200, cx, cy+200)
-        case "left":  (fx, fy, tx, ty) = (cx+200, cy, cx-200, cy)
-        case "right": (fx, fy, tx, ty) = (cx-200, cy, cx+200, cy)
-        default: return
+        let dir = direction.lowercased()
+        guard ["up", "down", "left", "right"].contains(dir) else { return }
+        let (base, sid) = try await wdaBaseURL()
+        let body: [String: Any] = [
+            "script": "mobile: scroll",
+            "args": [["direction": dir, "duration": 300]]
+        ]
+        do {
+            try await postToWDA(baseURL: base, sid: sid, path: "execute/sync", body: body)
+        } catch {
+            // Fallback: swipe across the screen center. Uses a hardcoded size
+            // instead of WDA's window/size so the scroll still works if that
+            // call fails too (both simulators here are ~402x874 points).
+            let sz: (width: Int, height: Int)
+            if let w = try? await getScreenSize(), w.width > 0, w.height > 0 {
+                sz = w
+            } else {
+                sz = (402, 874)
+            }
+            let cx = sz.width / 2, cy = sz.height / 2
+            let (fx, fy, tx, ty): (Int, Int, Int, Int)
+            switch dir {
+            case "up":    (fx, fy, tx, ty) = (cx, cy+200, cx, cy-200)
+            case "down":  (fx, fy, tx, ty) = (cx, cy-200, cx, cy+200)
+            case "left":  (fx, fy, tx, ty) = (cx+200, cy, cx-200, cy)
+            default:      (fx, fy, tx, ty) = (cx-200, cy, cx+200, cy)
+            }
+            try await swipe(fromX: fx, fromY: fy, toX: tx, toY: ty, durationMs: 300)
         }
-        try await swipe(fromX: fx, fromY: fy, toX: tx, toY: ty, durationMs: 300)
     }
 
     func scrollDown() async throws  { try await scrollInDirection("down") }

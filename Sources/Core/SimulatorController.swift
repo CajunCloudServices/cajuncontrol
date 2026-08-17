@@ -428,6 +428,96 @@ final class SimulatorController: ObservableObject {
             ]
         }
     }
+
+    // Returns the logical (point) screen size for a simulator by looking up its
+    // name in `xcrun simctl list devices --json` and mapping it to a known
+    // resolution. Used as a reliable fallback for /screen_size when WDA is
+    // unreachable. Returns nil for unknown/real devices.
+    nonisolated func screenSizeForSimulator(udid: String) async -> (width: Int, height: Int)? {
+        guard let json = try? await runSimctl(["list", "devices", "--json"]),
+              let data = json.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let devicesMap = obj["devices"] as? [String: [[String: Any]]] else {
+            return nil
+        }
+        for (_, devArr) in devicesMap {
+            for d in devArr {
+                guard let ud = d["udid"] as? String, ud == udid,
+                      let name = d["name"] as? String,
+                      let size = SimulatorController.logicalSize(forDeviceName: name) else { continue }
+                return size
+            }
+        }
+        return nil
+    }
+
+    // Maps a simulator device name (e.g. "iPhone 17 Pro") to its logical point
+    // size. Ordered most-specific-first so "iPhone 15 Pro Max" matches the
+    // "15 pro max" entry before the generic "15" entry.
+    static nonisolated func logicalSize(forDeviceName name: String) -> (width: Int, height: Int)? {
+        let n = name.lowercased()
+        let entries: [(key: String, size: (Int, Int))] = [
+            // iPhone 17 line
+            ("17 pro max", (440, 956)),
+            ("17 air", (420, 914)),
+            ("17 pro", (402, 874)),
+            ("17", (402, 874)),
+            // iPhone 16 line
+            ("16 pro max", (440, 956)),
+            ("16 plus", (430, 932)),
+            ("16 pro", (402, 874)),
+            ("16", (393, 852)),
+            // iPhone 15 line
+            ("15 pro max", (430, 932)),
+            ("15 plus", (430, 932)),
+            ("15 pro", (393, 852)),
+            ("15", (393, 852)),
+            // iPhone 14 line
+            ("14 pro max", (428, 926)),
+            ("14 plus", (430, 932)),
+            ("14 pro", (393, 852)),
+            ("14", (390, 844)),
+            // iPhone 13 line
+            ("13 pro max", (428, 926)),
+            ("13 mini", (375, 812)),
+            ("13 pro", (390, 844)),
+            ("13", (390, 844)),
+            // iPhone 12 line
+            ("12 pro max", (428, 926)),
+            ("12 mini", (375, 812)),
+            ("12 pro", (390, 844)),
+            ("12", (390, 844)),
+            // iPhone 11 / X line
+            ("11 pro max", (414, 896)),
+            ("11 pro", (375, 812)),
+            ("11", (414, 896)),
+            ("xs max", (414, 896)),
+            ("xs", (375, 812)),
+            ("xr", (414, 896)),
+            ("x", (375, 812)),
+            // Older iPhone
+            ("se", (375, 667)),
+            ("8 plus", (414, 736)),
+            ("8", (375, 667)),
+            ("7 plus", (414, 736)),
+            ("7", (375, 667)),
+            ("6s plus", (414, 736)),
+            ("6s", (375, 667)),
+            ("6 plus", (414, 736)),
+            ("6", (375, 667)),
+            ("5", (320, 568)),
+        ]
+        for (key, size) in entries where n.contains(key) { return size }
+
+        // iPads
+        if n.contains("ipad pro") {
+            return n.contains("12.9") ? (1024, 1366) : (834, 1194)
+        }
+        if n.contains("ipad air") { return (820, 1180) }
+        if n.contains("ipad mini") { return (768, 1024) }
+        if n.contains("ipad") { return (810, 1080) }
+        return nil
+    }
     
     nonisolated func eraseDevice(udid: String) async throws {
         _ = try await runSimctl(["erase", udid])
