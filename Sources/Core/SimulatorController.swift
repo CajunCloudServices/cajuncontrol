@@ -16,7 +16,7 @@ final class SimulatorController: ObservableObject {
             proc.standardOutput = pipe
             proc.standardError = errPipe
             // Drain stderr asynchronously to prevent pipe deadlock on large output
-            errPipe.fileHandleForReading.readabilityHandler = { _ in }
+            errPipe.fileHandleForReading.readabilityHandler = { fh in _ = fh.availableData }
             proc.terminationHandler = { p in
                 errPipe.fileHandleForReading.readabilityHandler = nil
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -40,7 +40,7 @@ final class SimulatorController: ObservableObject {
             let errPipe = Pipe()
             proc.standardOutput = pipe
             proc.standardError = errPipe
-            errPipe.fileHandleForReading.readabilityHandler = { _ in }
+            errPipe.fileHandleForReading.readabilityHandler = { fh in _ = fh.availableData }
             proc.terminationHandler = { p in
                 errPipe.fileHandleForReading.readabilityHandler = nil
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -264,7 +264,7 @@ final class SimulatorController: ObservableObject {
             simProc.standardOutput = simPipe
             let simErrPipe = Pipe()
             simProc.standardError = simErrPipe
-            simErrPipe.fileHandleForReading.readabilityHandler = { _ in }  // drain to prevent deadlock
+            simErrPipe.fileHandleForReading.readabilityHandler = { fh in _ = fh.availableData }  // drain to prevent deadlock
 
             let plutilProc = Process()
             plutilProc.executableURL = URL(fileURLWithPath: "/usr/bin/plutil")
@@ -274,7 +274,7 @@ final class SimulatorController: ObservableObject {
             plutilProc.standardOutput = outPipe
             let plutilErrPipe = Pipe()
             plutilProc.standardError = plutilErrPipe
-            plutilErrPipe.fileHandleForReading.readabilityHandler = { _ in }  // drain
+            plutilErrPipe.fileHandleForReading.readabilityHandler = { fh in _ = fh.availableData }  // drain
 
             plutilProc.terminationHandler = { _ in
                 simErrPipe.fileHandleForReading.readabilityHandler = nil
