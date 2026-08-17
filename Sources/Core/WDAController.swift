@@ -276,22 +276,37 @@ actor WDAController {
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         req.timeoutInterval = 10
         let (data, resp) = try await URLSession.shared.data(for: req)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let value = json["value"] as? [String: Any],
-              let elementId = value["ELEMENT"] as? String ?? (value["element-6066-11e4-a52e-4f735466cecf"] as? String)
-        else { return nil }
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let valueDict = json?["value"] as? [String: Any]
+        let wdaError = valueDict?["error"] as? String
+
+        // Genuine "no such element": W3C error name, or legacy JSONWire status 7.
+        // (HTTP status alone is ambiguous — a dead session also returns 404.)
+        if wdaError == "no such element" || (json?["status"] as? Int) == 7 {
+            return nil
+        }
+        // Anything else that isn't a clean 200-with-element is a WDA call failure.
+        guard status == 200,
+              let elementId = valueDict?["ELEMENT"] as? String ?? (valueDict?["element-6066-11e4-a52e-4f735466cecf"] as? String)
+        else {
+            throw WDAError.requestFailed("element find failed (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "no response body")")
+        }
 
         // Get element rect
         let rectUrl = URL(string: "\(base)/session/\(sid)/element/\(elementId)/rect")!
         var rectReq = URLRequest(url: rectUrl)
         rectReq.timeoutInterval = 10
-        let (rectData, _) = try await URLSession.shared.data(for: rectReq)
-        guard let rectJson = try JSONSerialization.jsonObject(with: rectData) as? [String: Any],
+        let (rectData, rectResp) = try await URLSession.shared.data(for: rectReq)
+        let rectStatus = (rectResp as? HTTPURLResponse)?.statusCode ?? -1
+        guard rectStatus == 200,
+              let rectJson = try? JSONSerialization.jsonObject(with: rectData) as? [String: Any],
               let rect = rectJson["value"] as? [String: Any],
               let ex = rect["x"] as? Double, let ey = rect["y"] as? Double,
               let ew = rect["width"] as? Double, let eh = rect["height"] as? Double
-        else { return nil }
+        else {
+            throw WDAError.requestFailed("element rect failed (HTTP \(rectStatus)): \(String(data: rectData, encoding: .utf8) ?? "no response body")")
+        }
         return (x: Int(ex + ew/2), y: Int(ey + eh/2), width: Int(ew), height: Int(eh))
     }
 
@@ -369,11 +384,13 @@ actor WDAController {
     func scrollLeft() async throws  { try await scrollInDirection("left") }
     func scrollRight() async throws { try await scrollInDirection("right") }
 
-    // Assert element exists — retries on transient errors, only throws on timeout
+    // Assert element exists — WDA/network failures propagate immediately so the
+    // caller can surface a real error (500); only a genuine "element not found"
+    // result throws WDAError.elementNotFound after the timeout.
     func assertExists(text: String, timeoutMs: Int = 5000) async throws -> (x: Int, y: Int) {
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
         while Date() < deadline {
-            if let pt = try? await findElement(text: text) { return (pt.x, pt.y) }
+            if let pt = try await findElement(text: text) { return (pt.x, pt.y) }
             try await Task.sleep(nanoseconds: 500_000_000)
         }
         throw WDAError.elementNotFound(text)

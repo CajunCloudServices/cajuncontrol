@@ -697,6 +697,10 @@ Timed out:
 {"error":"element not found within timeout"}
 ```
 
+If WDA itself fails (Appium down, session dead, network error), the request returns
+`500` with the underlying error instead of `404` — only a genuine timeout maps to
+`404`.
+
 #### `POST /devices/{udid}/assert_not_exists`
 Poll until the element is gone or `timeout_ms` (default `3000`) elapses.
 
@@ -712,8 +716,12 @@ curl -s -X POST http://127.0.0.1:7070/devices/$UDID/assert_not_exists \
 Still present after timeout (`409 Conflict`):
 
 ```json
-{"error":"element still present: ..."}
+{"error":"element still present"}
 ```
+
+If WDA itself fails (Appium down, session dead, network error), the request returns
+`500` with the underlying error rather than `409` — only the actual assertion
+result maps to `409`/`404`.
 
 ### OCR
 

@@ -553,10 +553,12 @@ final class LocalHTTPServer: @unchecked Sendable {
                     sendResponse(connection: connection, status: 200,
                                 body: "{\"success\":true,\"x\":\(pt.0),\"y\":\(pt.1)}")
                 } else {
-                    sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found\"}")
+                    sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found within timeout\"}")
                 }
-            } catch {
+            } catch WDAError.elementNotFound {
                 sendResponse(connection: connection, status: 404, body: "{\"error\":\"element not found within timeout\"}")
+            } catch {
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"assert exists failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "assert_not_exists", ""):
@@ -569,8 +571,10 @@ final class LocalHTTPServer: @unchecked Sendable {
             do {
                 try await assertNotExistsHandler?(udid, text, timeout)
                 sendResponse(connection: connection, status: 200, body: "{\"success\":true}")
+            } catch WDAError.elementStillPresent {
+                sendResponse(connection: connection, status: 409, body: "{\"error\":\"element still present\"}")
             } catch {
-                sendResponse(connection: connection, status: 409, body: "{\"error\":\"element still present: \(error.localizedDescription)\"}")
+                sendResponse(connection: connection, status: 500, body: "{\"error\":\"assert not exists failed: \(error.localizedDescription)\"}")
             }
             
         case ("POST", "ocr", ""):
