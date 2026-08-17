@@ -212,6 +212,15 @@ import Observation
                 return try await self.wdaController(for: udid).screenshotViaWDA()
             }
         }
+        server.screenshotDiffProvider = { [weak self] udid in
+            guard let self else { throw CajunError.screenshotFailed }
+            let device = await self.controller.devices.first { $0.udid == udid }
+            if device?.isSimulator == true {
+                return try await simCtrl.screenshot(udid)
+            } else {
+                return try await self.wdaController(for: udid).screenshotViaWDA()
+            }
+        }
         server.batteryHandler = { [weak self] udid in
             guard let self else { return ["level": -1, "state": 0] }
             return try await self.wdaController(for: udid).getBatteryInfo()
