@@ -192,6 +192,20 @@ else
     fail "cajunctl usage does not list install-wda"
 fi
 
+# --- Test 7: prints the three progress lines in order -------------------------------
+rm -f "$XCODEBUILD_LOG" "$XCRUN_LOG"
+out=$(CAJUN_WDA_PATH="$WDA" CAJUN_TEAM_ID="ABCDE12345" "$CAJUNCTL" install-wda "$REAL_UDID" 2>&1)
+rc=$?
+i1=$(printf '%s\n' "$out" | grep -nF "Building WDA..." | head -1 | cut -d: -f1)
+i2=$(printf '%s\n' "$out" | grep -nF "Installing on device..." | head -1 | cut -d: -f1)
+i3=$(printf '%s\n' "$out" | grep -nF "Done. Select device in CajunControl to connect." | head -1 | cut -d: -f1)
+if [ "$rc" -eq 0 ] && [ -n "$i1" ] && [ -n "$i2" ] && [ -n "$i3" ] \
+   && [ "$i1" -lt "$i2" ] && [ "$i2" -lt "$i3" ]; then
+    pass "install-wda prints progress in order (Building WDA... → Installing on device... → Done. Select device in CajunControl to connect.)"
+else
+    fail "install-wda progress lines (rc=$rc, lines B=$i1 I=$i2 D=$i3): $(printf '%s\n' "$out" | grep -E 'Building WDA|Installing on device|Done\.' | tr '\n' '|')"
+fi
+
 # --- Summary ------------------------------------------------------------------------
 echo ""
 echo "== Results: $PASS passed, $FAIL failed"

@@ -177,7 +177,7 @@ case "$CMD" in
                    fi
                    BUILD_ARGS+=(DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic)
                  fi
-                 echo "cajunctl: building WebDriverAgentRunner for $TARGET ..." >&2
+                 echo "Building WDA..." >&2
                  "${BUILD_ARGS[@]}" build || exit 1
                  SDKDIR="*$([ "$REAL" = "yes" ] && echo iphoneos || echo iphonesimulator)"
                  APP=$(find "$WDA/build/Build/Products" -path "$SDKDIR/*" -name '*-Runner.app' -type d 2>/dev/null | head -1)
@@ -185,13 +185,13 @@ case "$CMD" in
                    echo "cajunctl: build succeeded but no WDA .app found under $WDA/build/Build/Products" >&2
                    exit 1
                  fi
-                 echo "cajunctl: installing WDA ($APP) on $TARGET ..." >&2
+                 echo "Installing on device..." >&2
                  if [ "$REAL" = "yes" ]; then
                    xcrun devicectl device install app --device "$TARGET" "$APP"
                  else
                    xcrun simctl install "$TARGET" "$APP"
                  fi
-                 echo "cajunctl: WDA installed. Re-select the device in the CajunControl app to start the session." >&2
+                 echo "Done. Select device in CajunControl to connect." >&2
                  ;;
   # Assertions / waiting (useful for agents to gate on UI state)
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;

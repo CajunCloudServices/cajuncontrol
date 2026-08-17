@@ -1,6 +1,7 @@
 .PHONY: test build run
 
 test:
+	./tests/install_wda_test.sh
 	./tests/smoke_test.sh
 
 build:
