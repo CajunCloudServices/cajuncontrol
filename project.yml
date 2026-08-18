@@ -21,13 +21,15 @@ targets:
       - Resources/
     dependencies:
       - sdk: Vision.framework
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Info.plist
       properties:
         CFBundleName: CajunControl
         NSPrincipalClass: NSApplication
         CFBundleIconFile: AppIcon
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         LSApplicationCategoryType: public.app-category.developer-tools
     entitlements:
       path: CajunControl.entitlements
