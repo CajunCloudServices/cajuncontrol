@@ -17,6 +17,7 @@
 		5F9912595888965C1E2B91FE /* WDAController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9347E0D0FB7E0A55F1E4FAC7 /* WDAController.swift */; };
 		863A68B9E70A6D7389E0E354 /* DeviceListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB763DA3DDC9F6A30743883 /* DeviceListView.swift */; };
 		8DF7D375024F256AEA96B8DE /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F39C17110EC6B848F8875CF /* LocalHTTPServer.swift */; };
+		A2A8D277A4CB2D1C89A2E040 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3371D289FCD931DE097FD3AB /* Assets.xcassets */; };
 		B800C04EC1FB1E609E3C6C87 /* SimulatorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF692EE719AF0B974D64F465 /* SimulatorController.swift */; };
 		D39121A3B2D57CF32183F495 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82AF5B76535FFC4E9A88C5A1 /* ContentView.swift */; };
 		D49909A103876C07A9424198 /* CajunControlConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */; };
@@ -28,6 +29,7 @@
 		0DFE5DF7D080073D8CAAAD6C /* OCRController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRController.swift; sourceTree = "<group>"; };
 		17E912332796B14F036FF5C3 /* ScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenView.swift; sourceTree = "<group>"; };
 		2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CajunControlConfig.swift; sourceTree = "<group>"; };
+		3371D289FCD931DE097FD3AB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		40FE664A105381B223414050 /* CajunControl.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CajunControl.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6A4BD3334376663F34240FC1 /* ControlPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPanelView.swift; sourceTree = "<group>"; };
 		82AF5B76535FFC4E9A88C5A1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -69,6 +71,7 @@
 		44DA81C92F73505592CA76D6 = {
 			isa = PBXGroup;
 			children = (
+				8A424178308C20CF4471C9C1 /* Resources */,
 				CE0D029A47DAFB702E8A8425 /* Sources */,
 				8CB444EA6C894935B39E5DA5 /* Frameworks */,
 				D07F5C1FE097D36898403158 /* Products */,
@@ -86,6 +89,14 @@
 				9347E0D0FB7E0A55F1E4FAC7 /* WDAController.swift */,
 			);
 			path = Core;
+			sourceTree = "<group>";
+		};
+		8A424178308C20CF4471C9C1 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				3371D289FCD931DE097FD3AB /* Assets.xcassets */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 		8CB444EA6C894935B39E5DA5 /* Frameworks */ = {
@@ -149,6 +160,7 @@
 			buildConfigurationList = 786312AB0AABBDBBDE399244 /* Build configuration list for PBXNativeTarget "CajunControl" */;
 			buildPhases = (
 				92C2C33C22A29C4E50763D14 /* Sources */,
+				F8DF86484615F6308BCF4574 /* Resources */,
 				6EEB43764418639202D7C732 /* Frameworks */,
 			);
 			buildRules = (
@@ -195,6 +207,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F8DF86484615F6308BCF4574 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A2A8D277A4CB2D1C89A2E040 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		92C2C33C22A29C4E50763D14 /* Sources */ = {
