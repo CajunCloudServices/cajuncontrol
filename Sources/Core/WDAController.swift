@@ -104,6 +104,9 @@ actor WDAController {
                 // it via devicectl and connects, never building or reinstalling it.
                 // (usePrebuiltWDA / updatedWDABundleId would trigger reinstalls.)
                 alwaysMatch["appium:usePreinstalledWDA"] = true
+                // wdaBundleId: tell Appium which installed WDA bundle to launch.
+                // Without this, Appium looks for the default facebook bundle which doesn't exist.
+                alwaysMatch["appium:wdaBundleId"] = CajunControlConfig.shared.wdaBundleId
             }
             // Note: platformVersion is intentionally omitted — Appium detects it automatically
             let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
