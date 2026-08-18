@@ -202,13 +202,12 @@ xcodebuild -project WebDriverAgent.xcodeproj \
 When CajunControl connects to a real device it starts WDA with:
 
 - **Bundle ID:** `com.cajun.wdarunner` (auto-provisioned under team `X7RD6R662C`)
-- **Capabilities:** `usePrebuiltWDA: true`, `wdaLocalPort: 8100`,
-  `xcodeOrgId: X7RD6R662C`, `xcodeSigningId: Apple Development`
+- **Capabilities:** `usePreinstalledWDA: true`, `wdaLocalPort: 8100`
 - WDA listens on the device's local port **8100** (tunneled to the Mac over RemoteXPC)
 
 > **Note:** `allowProvisioningUpdates` is deliberately **not** set in CajunControl — on
-> Xcode 26 it makes `xcodebuild` hang. Pre-build WDA once (above) and let CajunControl use
-> the prebuilt runner.
+> Xcode 26 it makes `xcodebuild` hang. Install WDA once (above) and let CajunControl use
+> the preinstalled runner.
 
 ### 4. Connect
 

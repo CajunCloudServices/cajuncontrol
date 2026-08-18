@@ -1,7 +1,7 @@
 #!/bin/bash
 # cajunctl reconnect — behavioral tests for real-device Appium session creation.
 # Verifies step: "Create Appium session (POST to localhost:4723/session with
-# usePrebuiltWDA:true)".
+# usePreinstalledWDA:true)".
 #
 # Runs standalone with NO Mac/Xcode/simulator required: a fake HTTP API on :7070
 # serves /status + /devices, a fake Appium server on :4723 records the session
@@ -136,15 +136,14 @@ want = {
     'platformName': 'iOS',
     'appium:automationName': 'XCUITest',
     'appium:udid': sys.argv[2],
-    'appium:usePrebuiltWDA': True,
-    'appium:wdaBundleId': 'com.cajun.wdarunner.xctrunner',
+    'appium:usePreinstalledWDA': True,
 }
 for k, v in want.items():
     if caps.get(k) != v:
         sys.exit(1)
 PY
 then
-    pass "real device: launches WDA then POSTs /session with usePrebuiltWDA:true"
+    pass "real device: launches WDA then POSTs /session with usePreinstalledWDA:true"
 else
     fail "real device reconnect (rc=$rc) xcrun=[$(tr '\n' ' ' < "$XCRUN_LOG" 2>/dev/null)] appium=[$(tr '\n' ' ' < "$APPIUM_LOG" 2>/dev/null)] out=[$out]"
 fi

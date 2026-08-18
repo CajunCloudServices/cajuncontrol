@@ -26,7 +26,7 @@ usage() {
   echo "           install [app.app]  |  uninstall bundle_id  |  install-wda [udid]  |  reconnect [udid]"
   echo "           install: no path → newest iphoneos .app in DerivedData; real device → devicectl"
   echo "           install-wda: clone/build/install WebDriverAgent for a real iPhone (no arg → current device)"
-  echo "           reconnect: launch WDA + create Appium session (usePrebuiltWDA:true) for a real iPhone"
+  echo "           reconnect: launch WDA + create Appium session (usePreinstalledWDA:true) for a real iPhone"
   echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
   echo "           wait_stable  |  scroll_to text [direction]"
   echo "Device:    location lat lon  |  privacy grant|revoke|reset service bundle_id"
@@ -154,7 +154,7 @@ case "$CMD" in
   uninstall)     curl -s -X POST "$BASE/devices/$DEVICE/app/uninstall" -H 'Content-Type: application/json' -d "{\"bundleId\":$(json_str "$1")}" ;;
   # One-time WDA provisioning: clone the source, build WebDriverAgentRunner for
   # the target device, and install it. Real iPhones need this before the first
-  # session so Appium's usePrebuiltWDA:true path doesn't have to build on connect.
+  # session so Appium's usePreinstalledWDA:true path doesn't have to build on connect.
   # Honors CAJUN_WDA_PATH (clone location, default ~/WebDriverAgent) and
   # CAJUN_TEAM_ID (signing team, default keychain-detect).
   install-wda)   TARGET="${1:-$DEVICE}"
@@ -223,7 +223,7 @@ case "$CMD" in
                  echo "Creating Appium session..." >&2
                  curl -sf -X POST http://localhost:4723/session \
                    -H 'Content-Type: application/json' \
-                   -d "{\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"iOS\",\"appium:udid\":\"$TARGET\",\"appium:automationName\":\"XCUITest\",\"appium:noReset\":true,\"appium:usePrebuiltWDA\":true,\"appium:wdaBundleId\":\"$WDA_BUNDLE\",\"appium:waitForQuiescence\":false,\"appium:newCommandTimeout\":0}}}" \
+                   -d "{\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"iOS\",\"appium:udid\":\"$TARGET\",\"appium:automationName\":\"XCUITest\",\"appium:noReset\":true,\"appium:usePreinstalledWDA\":true,\"appium:waitForQuiescence\":false,\"appium:newCommandTimeout\":0}}}" \
                    >/dev/null 2>&1 &
                  echo "Done. Click '$TARGET' in CajunControl sidebar — live feed will appear in ~15s." >&2
                  ;;

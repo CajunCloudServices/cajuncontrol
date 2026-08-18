@@ -174,12 +174,15 @@ cajunctl install-wda          # builds + installs WDA on the phone (~60s)
 ```
 
 **2. WDA installed but not connected**
+
+The reconnect flow is just: launch WDA with `xcrun devicectl`, then open an Appium session with `usePreinstalledWDA: true` (tells Appium to use the WDA already on the phone instead of rebuilding it). Easiest is `cajunctl reconnect <udid>`, which does exactly that. By hand:
 ```bash
-cajunctl status               # confirm API is up
-cajunctl devices              # confirm phone shows up
-# 1. Launch WDA on the phone:
-# xcrun devicectl device process launch --device <UDID> "com.cajun.wdarunner.xctrunner"
-# 2. Then click the device in the CajunControl sidebar (wait ~15s for white screen)
+xcrun devicectl device process launch --device <UDID> "com.cajun.wdarunner.xctrunner"
+# POST http://localhost:4723/session with:
+# {"capabilities":{"alwaysMatch":{"platformName":"iOS","appium:udid":"<UDID>",
+#   "appium:automationName":"XCUITest","appium:noReset":true,
+#   "appium:usePreinstalledWDA":true,
+#   "appium:waitForQuiescence":false,"appium:newCommandTimeout":0}}}
 # WDA takes 10-20s to connect — watch for a brief white screen on the phone
 ```
 
@@ -191,10 +194,10 @@ cajunctl devices              # confirm phone shows up
 
 ### `cajunctl <cmd>` returns HTTP 503 "WDA not running"
 
-WDA is installed but not currently active. Click the phone in the CajunControl sidebar to start a session. If the app shows a banner, follow it:
+WDA is installed but not currently active. Click the phone in the CajunControl sidebar to start a session, or run the reconnect flow directly:
 ```bash
-cajunctl install-wda   # if WDA was never installed
-# or just re-select the device in the sidebar
+cajunctl reconnect <udid>   # xcrun devicectl launch + Appium session (usePreinstalledWDA:true)
+cajunctl install-wda        # if WDA was never installed
 ```
 
 ### `cajunctl install-wda` fails with "no Apple Development team ID"

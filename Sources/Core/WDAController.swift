@@ -55,6 +55,12 @@ actor WDAController {
                 sessionId = sid
                 lastLivenessCheck = Date()
                 return sid
+            } catch WDAError.wdaNotInstalled(let reason) {
+                // WDA isn't installed on the device — this failure is
+                // deterministic, so retrying can't fix it. Fail fast so the
+                // caller surfaces the install prompt instead of a doomed retry.
+                print("[WDAController] WDA not installed for \(udid): \(reason)")
+                throw WDAError.wdaNotInstalled(reason)
             } catch {
                 print("[WDAController] WDA session creation failed for \(udid) (attempt \(attempt)/2): \(error.localizedDescription)")
                 lastError = error
@@ -83,8 +89,6 @@ actor WDAController {
         let isSimulator = self.isSimulator
         let port = appiumPort
         let localPort = wdaLocalPort
-        let teamId = CajunControlConfig.shared.xcodeTeamId
-        let wdaBundleId = CajunControlConfig.shared.wdaBundleId
 
         let sid = try await Task.detached(priority: .userInitiated) {
             var alwaysMatch: [String: Any] = [
@@ -92,20 +96,14 @@ actor WDAController {
                 "appium:automationName": "XCUITest",
                 "appium:udid": udid,
                 "appium:noReset": true,
-                "appium:shouldWaitForQuiescence": false,
-                "appium:usePrebuiltWDA": false
+                "appium:shouldWaitForQuiescence": false
             ]
             if !isSimulator {
                 alwaysMatch["appium:wdaLocalPort"] = localPort
-                alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
-                alwaysMatch["appium:usePrebuiltWDA"] = true
-                // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26
-                guard let teamId else {
-                    throw WDAError.realDevicePrecondition(
-                        "No Apple Development team ID configured. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
-                }
-                alwaysMatch["appium:xcodeOrgId"] = teamId
-                alwaysMatch["appium:wdaBundleId"] = wdaBundleId
+                // usePreinstalledWDA: WDA is already on the device — Appium launches
+                // it via devicectl and connects, never building or reinstalling it.
+                // (usePrebuiltWDA / updatedWDABundleId would trigger reinstalls.)
+                alwaysMatch["appium:usePreinstalledWDA"] = true
             }
             // Note: platformVersion is intentionally omitted — Appium detects it automatically
             let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
@@ -114,23 +112,57 @@ actor WDAController {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            req.timeoutInterval = 30  // Keep short — WDA is pre-installed (usePrebuiltWDA:true)
+            req.timeoutInterval = 30  // Keep short — WDA is pre-installed (usePreinstalledWDA:true)
 
+            // Perform the /session POST. Success carries a sessionId; failure
+            // carries Appium's real error body, whose message often names the
+            // cause (e.g. WDA "not installed"). Surface that reason so
+            // install-missing failures are detected and never blindly retried.
+            let data: Data
             do {
-                let (data, _) = try await URLSession.shared.data(for: req)
-                guard let resp = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let value = resp["value"] as? [String: Any],
-                      let sid = value["sessionId"] as? String else {
-                    throw WDAError.sessionFailed
-                }
-                return sid
+                let (d, _) = try await URLSession.shared.data(for: req)
+                data = d
             } catch let urlError as URLError where urlError.code == .cannotConnectToHost || urlError.code == .networkConnectionLost {
                 throw WDAError.sessionFailedWithReason("Appium not running on port \(port). Start with: appium --port \(port)")
             } catch {
                 throw WDAError.sessionFailedWithReason(error.localizedDescription)
             }
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let value = json?["value"] as? [String: Any]
+            if let sid = value?["sessionId"] as? String {
+                return sid
+            }
+            let reason = Self.appiumErrorMessage(from: data)
+            if Self.isWDAInstallMissing(reason) {
+                throw WDAError.wdaNotInstalled(reason)
+            }
+            throw WDAError.sessionFailedWithReason(reason)
         }.value
         return sid
+    }
+
+    // Extracts the human-readable failure reason from Appium's /session response
+    // body ({"value":{"message":"…"}}), falling back to the raw body text. Lets
+    // the real error (e.g. WDA "not installed") surface instead of an opaque
+    // "session could not be created".
+    private static func appiumErrorMessage(from data: Data) -> String {
+        if let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let value = json["value"] as? [String: Any],
+           let msg = value["message"] as? String, !msg.isEmpty {
+            return msg
+        }
+        let raw = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? "WebDriverAgent session could not be created" : raw
+    }
+
+    // True when an Appium/WDA error means WebDriverAgent isn't installed on the
+    // device (Appium reports this as "… not installed" or "… bundle not found").
+    // Such failures are deterministic — retrying can't fix them — so callers
+    // surface the install prompt instead of retrying.
+    static func isWDAInstallMissing(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return lower.contains("not installed") || lower.contains("bundle not found")
     }
 
     // Preflight checks for real-device sessions. Real devices require
@@ -731,6 +763,8 @@ actor WDAController {
 enum WDAError: Error, Sendable {
     case sessionFailed
     case sessionFailedWithReason(String)
+    // WebDriverAgent isn't installed on the device — deterministic, never retried.
+    case wdaNotInstalled(String)
     case requestFailed(String)
     case elementNotFound(String)
     case elementStillPresent(String)
@@ -745,6 +779,7 @@ extension WDAError: LocalizedError {
         switch self {
         case .sessionFailed:                  return "WebDriverAgent session could not be created"
         case .sessionFailedWithReason(let r): return r
+        case .wdaNotInstalled(let m):         return m
         case .requestFailed(let m):           return m
         case .elementNotFound(let t):         return "Element not found: \(t)"
         case .elementStillPresent(let t):     return "Element still present: \(t)"
