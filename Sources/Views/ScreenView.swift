@@ -4,8 +4,10 @@ struct ScreenView: View {
     @ObservedObject var poller: ScreenshotPoller
     var device: SimDevice?
     var wdaReady = false
+    var wdaError: String?
     var onCopyWDACommand: () -> Void = {}
     var onCopyReconnectCommand: () -> Void = {}
+    var onDismissWDAError: () -> Void = {}
     @Binding var tapX: String
     @Binding var tapY: String
 
@@ -44,6 +46,10 @@ struct ScreenView: View {
                     } else {
                         notBootedView(device)
                     }
+                } else if let wdaError = wdaError {
+                    // WDA launch/connection failed — show the specific error
+                    // (with the install command) instead of a forever spinner.
+                    wdaErrorView(device, message: wdaError)
                 } else if wdaReady {
                     connectingView(title: "Connecting to device…",
                                    caption: "First connection takes ~30s while WDA starts")
@@ -60,6 +66,27 @@ struct ScreenView: View {
             }
         }
         .frame(minWidth: 300, minHeight: 500)
+    }
+
+    private func wdaErrorView(_ device: SimDevice, message: String) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(.orange)
+            Text("WDA connection failed")
+                .font(.headline)
+            Text("\(device.name) couldn't start WebDriverAgent. \(message)")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
+            HStack {
+                Button("Copy install command") { onCopyWDACommand() }
+                Button("Dismiss") { onDismissWDAError() }
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(24)
     }
 
     private func connectingView(title: String, caption: String?) -> some View {

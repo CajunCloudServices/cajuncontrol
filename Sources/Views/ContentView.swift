@@ -32,11 +32,13 @@ struct ContentView: View {
                 ScreenView(poller: model.poller,
                            device: liveDevice,
                            wdaReady: model.selectedWDAReady,
+                           wdaError: model.wdaError,
                            onCopyWDACommand: { model.copyWDAInstallCommand() },
                            onCopyReconnectCommand: {
                                NSPasteboard.general.clearContents()
                                NSPasteboard.general.setString("cajunctl reconnect", forType: .string)
                            },
+                           onDismissWDAError: { model.dismissWDAError() },
                            tapX: $tapX,
                            tapY: $tapY)
                     .frame(minWidth: 250)

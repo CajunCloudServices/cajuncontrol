@@ -2,7 +2,16 @@ import SwiftUI
 import AppKit
 import Observation
 
+enum DeviceConnectionState: Equatable {
+    case idle
+    case connecting
+    case installingWDA
+    case ready
+    case failed(String)
+}
+
 @Observable @MainActor final class AppModel {
+    var deviceConnectionState: DeviceConnectionState = .idle
     var controller = SimulatorController()
     @ObservationIgnored lazy var poller: ScreenshotPoller = ScreenshotPoller(controller: controller)
     var server = LocalHTTPServer()
@@ -18,10 +27,16 @@ import Observation
     // the main-view placeholder so it can explain what to do when a real
     // device is selected but WDA isn't connected.
     var selectedWDAReady = false
+    // Specific error from WDA launch/connection (device not connected, WDA not
+    // installed, session creation failed). Set so the UI can show an actionable
+    // message instead of a spinner that spins forever. Cleared when a frame
+    // arrives, WDA becomes ready, the user dismisses, or a new device is picked.
+    var wdaError: String?
     private var wdaMonitorTask: Task<Void, Never>?
     // In-flight task that launches WDA on a real device and eagerly negotiates
     // the Appium session. Stored so it can be cancelled on device switch.
     private var wdaConnectTask: Task<Void, Never>?
+    private var lastWDASessionError: String?
     private let wdaReadyTimeout: TimeInterval = 45
     
     func wdaController(for udid: String) -> WDAController {
@@ -51,6 +66,16 @@ import Observation
         // Auto-start Appium if not running
         await AppiumManager.shared.ensureRunning()
         await controller.refresh()
+        poller.onError = { [weak self] message in
+            guard let self else { return }
+            guard self.selectedDevice?.isSimulator == false else { return }
+            if let message {
+                self.reportWDAError(message)
+            } else {
+                self.wdaError = nil
+                self.lastWDASessionError = nil
+            }
+        }
         server.simulatorController = controller
         server.tapHandler = { [weak self] udid, x, y in
             guard let self else { return }
@@ -345,7 +370,9 @@ import Observation
         // Cancel any in-flight WDA launch/session task for a previous device
         wdaConnectTask?.cancel()
         wdaConnectTask = nil
+        lastWDASessionError = nil
         selectedDevice = device
+        wdaError = nil
         // Re-run WDA readiness monitoring for the newly selected device
         startWDAMonitoring(for: device)
         if device.isBooted {
@@ -357,24 +384,48 @@ import Observation
                 let udid = device.udid
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
-                    // Launch WDA on the device (no-op if already running)
+                    // Launch WDA on the device (no-op if already running).
+                    // Report the error so the UI shows an actionable message
+                    // instead of a spinner that spins forever.
                     let wdaBundle = CajunControlConfig.shared.wdaBundleId
                     let p = Process()
                     p.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
                     p.arguments = ["devicectl", "device", "process", "launch",
                                    "--device", udid, wdaBundle]
                     p.standardOutput = FileHandle.nullDevice
-                    p.standardError = FileHandle.nullDevice
-                    try? p.run()
+                    let errPipe = Pipe()
+                    p.standardError = errPipe
+                    do {
+                        try p.run()
+                    } catch {
+                        self.reportWDAError("Failed to launch WDA on the device: \(error.localizedDescription)")
+                        return
+                    }
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
                     p.waitUntilExit()
+                    if p.terminationStatus != 0 {
+                        let errMsg = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(),
+                                            encoding: .utf8) ?? "unknown error"
+                        // devicectl reports "already running" when WDA is up —
+                        // treat that as success, not a failure.
+                        let lower = errMsg.lowercased()
+                        if !lower.contains("already running"),
+                           !lower.contains("already launched"),
+                           !lower.contains("already active") {
+                            self.reportWDAError("WDA launch failed on \(device.name): \(errMsg.trimmingCharacters(in: .whitespacesAndNewlines))")
+                        }
+                    }
                     // Now create the Appium session via WDAController. WDA takes
                     // ~10-20s to come up, so retry until the session is created
                     // or the deadline passes (startWDAMonitoring keeps watching
                     // and hides the banner once the session finally lands).
                     let deadline = Date().addingTimeInterval(60)
                     while !Task.isCancelled {
-                        if (try? await wda.ensureSession()) != nil { break }
+                        do {
+                            if try await wda.ensureSession() != nil { break }
+                        } catch {
+                            self.reportWDAError(error.localizedDescription)
+                        }
                         if Date() >= deadline { break }
                         try? await Task.sleep(nanoseconds: 3_000_000_000)
                     }
@@ -409,6 +460,7 @@ import Observation
                 if await wda.hasSessionId {
                     self.selectedWDAReady = true
                     self.wdaInstallBannerVisible = false
+                    self.wdaError = nil
                     return
                 }
                 if Date() >= deadline {
@@ -422,6 +474,7 @@ import Observation
                         if await wda.hasSessionId {
                             self.selectedWDAReady = true
                             self.wdaInstallBannerVisible = false
+                            self.wdaError = nil
                             return
                         }
                     }
@@ -440,6 +493,30 @@ import Observation
 
     func dismissWDAInstallBanner() {
         wdaInstallBannerVisible = false
+    }
+
+    // Records a WDA launch/connection failure for the selected device. Error
+    // messages are deduplicated so repeated retry failures don't clobber the
+    // first (most specific) one the user sees.
+    func reportWDAError(_ message: String) {
+        let formatted = Self.wdaErrorMessage(message)
+        guard formatted != lastWDASessionError else { return }
+        lastWDASessionError = formatted
+        wdaError = formatted
+    }
+
+    func dismissWDAError() {
+        wdaError = nil
+    }
+
+    // Formats a WDA failure for display, always nudging toward the
+    // install/repair command so the user knows the recovery path.
+    private static func wdaErrorMessage(_ message: String) -> String {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hint = "Run: cajunctl install-wda"
+        guard !trimmed.isEmpty else { return hint }
+        if trimmed.localizedCaseInsensitiveContains("install-wda") { return trimmed }
+        return "\(trimmed)\n\n\(hint)"
     }
 
     func clearAllSessions() {

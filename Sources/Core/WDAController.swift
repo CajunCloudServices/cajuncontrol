@@ -44,55 +44,93 @@ actor WDAController {
             sessionId = nil  // mark as dead before creating new
             lastLivenessCheck = nil
         }
-        // Create new session
-        var alwaysMatch: [String: Any] = [
-            "platformName": "iOS",
-            "appium:automationName": "XCUITest",
-            "appium:udid": udid,
-            "appium:noReset": true,
-            "appium:shouldWaitForQuiescence": false,
-            "appium:usePrebuiltWDA": false
-        ]
+        // Create new session in a background task so the UI is never blocked on
+        // Appium. If the first attempt fails, retry once after 5s to self-heal
+        // transient Appium/device hiccups, then surface the error.
+        var lastError: Error = WDAError.sessionFailed
+        for attempt in 1...2 {
+            do {
+                let sid = try await createSession()
+                print("[WDAController] WDA session created for \(udid) (attempt \(attempt)/2): \(sid)")
+                sessionId = sid
+                lastLivenessCheck = Date()
+                return sid
+            } catch {
+                print("[WDAController] WDA session creation failed for \(udid) (attempt \(attempt)/2): \(error.localizedDescription)")
+                lastError = error
+                if attempt == 1 {
+                    print("[WDAController] WDA session creation for \(udid) failed — retrying in 5s")
+                    try await Task.sleep(nanoseconds: 5_000_000_000)
+                }
+            }
+        }
+        throw lastError
+    }
+
+    // Performs the Appium POST /session call on a background task (Task.detached)
+    // so the main thread is never blocked on the network round-trip. Returns the
+    // new session ID. Does not mutate actor state — the caller stores it.
+    private func createSession() async throws -> String {
         // Real device: preflight before asking Appium to build/install WDA, so a
         // missing toolchain / unplugged device / missing signing config fails fast
-        // with a clear message instead of an opaque Appium error.
+        // with a clear message instead of an opaque Appium error. Runs on the
+        // actor (subprocess work, never the network) so it can't stall the UI.
         if !isSimulator {
             try await validateRealDevicePreconditions()
-            alwaysMatch["appium:wdaLocalPort"] = wdaLocalPort
-            alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
-            alwaysMatch["appium:usePrebuiltWDA"] = true
-            // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26
-            guard let teamId = CajunControlConfig.shared.xcodeTeamId else {
-                throw WDAError.realDevicePrecondition(
-                    "No Apple Development team ID configured. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
-            }
-            alwaysMatch["appium:xcodeOrgId"] = teamId
-            alwaysMatch["appium:wdaBundleId"] = CajunControlConfig.shared.wdaBundleId
         }
-        // Note: platformVersion is intentionally omitted — Appium detects it automatically
-        let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
-        let url = URL(string: "http://localhost:\(appiumPort)/session")!
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        req.timeoutInterval = 30  // Keep short — WDA is pre-installed (usePrebuiltWDA:true)
+        // Snapshot Sendable values so the detached task has no actor access.
+        let udid = self.udid
+        let isSimulator = self.isSimulator
+        let port = appiumPort
+        let localPort = wdaLocalPort
+        let teamId = CajunControlConfig.shared.xcodeTeamId
+        let wdaBundleId = CajunControlConfig.shared.wdaBundleId
 
-        do {
-            let (data, _) = try await URLSession.shared.data(for: req)
-            guard let resp = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let value = resp["value"] as? [String: Any],
-                  let sid = value["sessionId"] as? String else {
-                throw WDAError.sessionFailed
+        let sid = try await Task.detached(priority: .userInitiated) {
+            var alwaysMatch: [String: Any] = [
+                "platformName": "iOS",
+                "appium:automationName": "XCUITest",
+                "appium:udid": udid,
+                "appium:noReset": true,
+                "appium:shouldWaitForQuiescence": false,
+                "appium:usePrebuiltWDA": false
+            ]
+            if !isSimulator {
+                alwaysMatch["appium:wdaLocalPort"] = localPort
+                alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
+                alwaysMatch["appium:usePrebuiltWDA"] = true
+                // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26
+                guard let teamId else {
+                    throw WDAError.realDevicePrecondition(
+                        "No Apple Development team ID configured. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
+                }
+                alwaysMatch["appium:xcodeOrgId"] = teamId
+                alwaysMatch["appium:wdaBundleId"] = wdaBundleId
             }
-            sessionId = sid
-            lastLivenessCheck = Date()
-            return sid
-        } catch let urlError as URLError where urlError.code == .cannotConnectToHost || urlError.code == .networkConnectionLost {
-            throw WDAError.sessionFailedWithReason("Appium not running on port \(appiumPort). Start with: appium --port \(appiumPort)")
-        } catch {
-            throw WDAError.sessionFailedWithReason(error.localizedDescription)
-        }
+            // Note: platformVersion is intentionally omitted — Appium detects it automatically
+            let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
+            let url = URL(string: "http://localhost:\(port)/session")!
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.timeoutInterval = 30  // Keep short — WDA is pre-installed (usePrebuiltWDA:true)
+
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                guard let resp = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let value = resp["value"] as? [String: Any],
+                      let sid = value["sessionId"] as? String else {
+                    throw WDAError.sessionFailed
+                }
+                return sid
+            } catch let urlError as URLError where urlError.code == .cannotConnectToHost || urlError.code == .networkConnectionLost {
+                throw WDAError.sessionFailedWithReason("Appium not running on port \(port). Start with: appium --port \(port)")
+            } catch {
+                throw WDAError.sessionFailedWithReason(error.localizedDescription)
+            }
+        }.value
+        return sid
     }
 
     // Preflight checks for real-device sessions. Real devices require
