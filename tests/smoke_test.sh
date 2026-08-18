@@ -3,7 +3,7 @@
 # Prints PASS/FAIL per test and exits non-zero if any test fails.
 #
 # Usage:
-#   ./tests/smoke_test.sh            # targets first booted device
+#   ./tests/smoke_test.sh            # targets first booted simulator (else first real device)
 #   CAJUN_DEVICE=<udid> ./tests/smoke_test.sh
 set -uo pipefail
 
@@ -28,12 +28,12 @@ expect_ok() {
     fi
 }
 
-# --- Resolve target device: CAJUN_DEVICE or first booted ---------------------
+# --- Resolve target device: CAJUN_DEVICE, else first booted simulator, else first real device ---
 DEVINFO=$(curl -s "$BASE/devices")
 if [ -n "${CAJUN_DEVICE:-}" ]; then
     DEVICE="$CAJUN_DEVICE"
 else
-    DEVICE=$(printf '%s' "$DEVINFO" | python3 -c "import json,sys; devs=json.load(sys.stdin); print(next((d['udid'] for d in devs if d['state']=='Booted'), ''))" 2>/dev/null)
+    DEVICE=$(printf '%s' "$DEVINFO" | python3 -c "import json,sys; devs=json.load(sys.stdin); sim=next((d['udid'] for d in devs if d['state']=='Booted' and d.get('isSimulator',True)),None); real=next((d['udid'] for d in devs if not d.get('isSimulator',True)),None); print(sim or real or '')" 2>/dev/null)
 fi
 if [ -z "$DEVICE" ]; then
     echo "FAIL: no booted device — boot a simulator or set CAJUN_DEVICE=<udid>"

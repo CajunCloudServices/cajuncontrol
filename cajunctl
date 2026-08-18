@@ -1,7 +1,7 @@
 #!/bin/bash
 # CajunControl CLI — trivial device control for agents
 # Usage: cajunctl <cmd> [args]
-# Set CAJUN_DEVICE=<udid> to target specific device (default: first booted)
+# Set CAJUN_DEVICE=<udid> to target specific device (default: first booted simulator, else first real device)
 BASE="http://localhost:7070"
 DEVICE="${CAJUN_DEVICE:-booted}"
 
@@ -13,7 +13,7 @@ fi
 
 usage() {
   echo "cajunctl <cmd> [args]  — CajunControl device automation"
-  echo "CAJUN_DEVICE=<udid> to pick a specific device (default: first booted simulator)"
+  echo "CAJUN_DEVICE=<udid> to pick a specific device (default: first booted simulator, else first real device)"
   echo ""
   echo "Capture:   screenshot [file]  |  ocr  |  ui_tree  |  find <text>"
   echo "Touch:     tap x y  |  tap_element text  |  tap_text text (OCR-based)"
@@ -57,9 +57,9 @@ if [ "$DEVICE" = "booted" ]; then
   DEVICE=$(curl -s "$BASE/devices" | python3 -c "
 import json,sys
 devs=json.load(sys.stdin)
-# prefer simulator if one is booted, else take first booted device
+# first booted simulator, else first real device (same resolution as smoke_test.sh)
 sim = next((d['udid'] for d in devs if d['state']=='Booted' and d.get('isSimulator',True)), None)
-real = next((d['udid'] for d in devs if d['state']=='Booted' and not d.get('isSimulator',True)), None)
+real = next((d['udid'] for d in devs if not d.get('isSimulator',True)), None)
 print(sim or real or '')
 " 2>/dev/null)
 fi

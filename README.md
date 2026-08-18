@@ -240,7 +240,7 @@ chmod +x cajunctl
 ```
 
 Target a specific device with the `CAJUN_DEVICE` environment variable (defaults to the
-first booted device):
+first booted simulator, else the first real device):
 
 ```bash
 export CAJUN_DEVICE=<UDID>
@@ -346,7 +346,7 @@ what's available, then use this loop: look → decide → act → verify.
 Conventions agents should follow:
 
 - **Target device:** export `CAJUN_DEVICE=<UDID>` to pin a specific phone/simulator; the
-  default picks the first booted simulator.
+  default picks the first booted simulator, else the first real device.
 - **Wait before asserting:** after a tap/navigation, always `assert_exists` or
   `wait_stable` before reading the screen — UI is async.
 - **Prefer `tap_element` → `tap_text` → `tap x y`** in that order. Coordinates are a

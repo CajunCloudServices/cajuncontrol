@@ -57,7 +57,7 @@ Run `cajunctl screen_size` for exact dimensions of current device.
 
 ## Devices
 
-Default target = first booted simulator. Override:
+Default target = first booted simulator (else first real device). Override:
 
 ```bash
 export CAJUN_DEVICE=00008130-000C58820232001C   # target real iPhone
