@@ -19,6 +19,9 @@ import Observation
     // device is selected but WDA isn't connected.
     var selectedWDAReady = false
     private var wdaMonitorTask: Task<Void, Never>?
+    // In-flight task that launches WDA on a real device and eagerly negotiates
+    // the Appium session. Stored so it can be cancelled on device switch.
+    private var wdaConnectTask: Task<Void, Never>?
     private let wdaReadyTimeout: TimeInterval = 15
     
     func wdaController(for udid: String) -> WDAController {
@@ -339,6 +342,9 @@ import Observation
             Task { await prevController?.deleteSession() }
             wdaControllers.removeValue(forKey: prev.udid)
         }
+        // Cancel any in-flight WDA launch/session task for a previous device
+        wdaConnectTask?.cancel()
+        wdaConnectTask = nil
         selectedDevice = device
         // Re-run WDA readiness monitoring for the newly selected device
         startWDAMonitoring(for: device)
@@ -350,7 +356,7 @@ import Observation
                 // Real device: auto-launch WDA then connect via Appium
                 let udid = device.udid
                 let wda = wdaController(for: udid)
-                Task {
+                wdaConnectTask = Task {
                     // Launch WDA on the device (no-op if already running)
                     let wdaBundle = CajunControlConfig.shared.wdaBundleId
                     let p = Process()
@@ -362,6 +368,16 @@ import Observation
                     try? p.run()
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
                     p.waitUntilExit()
+                    // Now create the Appium session via WDAController. WDA takes
+                    // ~10-20s to come up, so retry until the session is created
+                    // or the deadline passes (startWDAMonitoring keeps watching
+                    // and hides the banner once the session finally lands).
+                    let deadline = Date().addingTimeInterval(60)
+                    while !Task.isCancelled {
+                        if (try? await wda.ensureSession()) != nil { break }
+                        if Date() >= deadline { break }
+                        try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    }
                 }
                 poller.screenshotProvider = { try await wda.screenshotViaWDA() }
             }
