@@ -157,11 +157,17 @@ case "$CMD" in
   # Honors CAJUN_WDA_PATH (clone location, default ~/WebDriverAgent) and
   # CAJUN_TEAM_ID (signing team, default keychain-detect).
   install-wda)   TARGET="${1:-$DEVICE}"
-                 WDA="${CAJUN_WDA_PATH:-$HOME/WebDriverAgent}"
-                 if [ ! -d "$WDA/WebDriverAgent.xcodeproj" ]; then
-                   echo "cajunctl: cloning WebDriverAgent to $WDA ..." >&2
-                   mkdir -p "$(dirname "$WDA")" || exit 1
-                   git clone --depth 1 https://github.com/appium/WebDriverAgent.git "$WDA" || exit 1
+                 # Prefer Appium's bundled WDA (already on disk, no clone needed)
+                 APPIUM_WDA="$HOME/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent"
+                 if [ -d "$APPIUM_WDA/WebDriverAgent.xcodeproj" ]; then
+                   WDA="$APPIUM_WDA"
+                 else
+                   WDA="${CAJUN_WDA_PATH:-$HOME/WebDriverAgent}"
+                   if [ ! -d "$WDA/WebDriverAgent.xcodeproj" ]; then
+                     echo "cajunctl: cloning WebDriverAgent to $WDA ..." >&2
+                     mkdir -p "$(dirname "$WDA")" || exit 1
+                     git clone --depth 1 https://github.com/appium/WebDriverAgent.git "$WDA" || exit 1
+                   fi
                  fi
                  REAL="$(is_real_device "$TARGET")"
                  BUILD_ARGS=(xcodebuild -project "$WDA/WebDriverAgent.xcodeproj" \
@@ -191,7 +197,15 @@ case "$CMD" in
                  else
                    xcrun simctl install "$TARGET" "$APP"
                  fi
-                 echo "Done. Select device in CajunControl to connect." >&2
+                 # Write bundle ID to CajunControl config so the app uses the right WDA
+                 WDA_BUNDLE=$(defaults read "$APP/Info" CFBundleIdentifier 2>/dev/null || \
+                              plutil -extract CFBundleIdentifier raw "$APP/Info.plist" 2>/dev/null || true)
+                 if [ -n "$WDA_BUNDLE" ]; then
+                   mkdir -p "$HOME/.cajuncontrol"
+                   printf '{"wdaBundleId":"%s"}\n' "$WDA_BUNDLE" > "$HOME/.cajuncontrol/config.json"
+                   echo "cajunctl: wrote ~/.cajuncontrol/config.json with wdaBundleId=$WDA_BUNDLE" >&2
+                 fi
+                 echo "Done. Restart CajunControl, then select device in the sidebar to connect." >&2
                  ;;
   # Assertions / waiting (useful for agents to gate on UI state)
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
