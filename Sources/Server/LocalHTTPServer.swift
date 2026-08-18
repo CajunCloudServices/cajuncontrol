@@ -365,7 +365,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 sendResponse(connection: connection, status: 200, contentType: "application/json",
                             bodyData: json ?? Data())
             } else {
-                sendResponse(connection: connection, status: 501, body: "{\"error\":\"Real device app listing isn't supported yet\"}")
+                sendResponse(connection: connection, status: 501, body: "{\"error\":\"Real device app listing not yet supported — use xcrun devicectl device info files\"}")
             }
             
         case ("POST", "app", "launch"):
@@ -924,7 +924,7 @@ final class LocalHTTPServer: @unchecked Sendable {
         let status = await wdaStatusHandler?(udid) ?? ["ready": false]
         guard (status["ready"] as? Bool) == true else {
             sendResponse(connection: connection, status: 503,
-                        body: "{\"error\":\"WDA not running\",\"hint\":\"Open CajunControl, tap Install WDA, then re-select the device\"}")
+                        body: "{\"error\":\"WDA not running\",\"hint\":\"cajunctl install-wda then re-select device in app\"}")
             return false
         }
         return true

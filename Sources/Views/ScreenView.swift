@@ -3,9 +3,11 @@ import SwiftUI
 struct ScreenView: View {
     @ObservedObject var poller: ScreenshotPoller
     var device: SimDevice?
-    var connectionState: DeviceConnectionState = .idle
-    var onInstallWDA: () -> Void = {}
-    var onDismissError: () -> Void = {}
+    var wdaReady = false
+    var wdaError: String?
+    var onCopyWDACommand: () -> Void = {}
+    var onCopyReconnectCommand: () -> Void = {}
+    var onDismissWDAError: () -> Void = {}
     @Binding var tapX: String
     @Binding var tapY: String
 
@@ -36,28 +38,23 @@ struct ScreenView: View {
                     }
                 }
             } else if let device = device {
-                // A device is selected but no frame has arrived yet — pick the
-                // overlay from the observed connection state.
+                // A device is selected but no frame has arrived yet.
                 if device.isSimulator {
                     if device.isBooted {
-                        connectingView(title: "Connecting to \(device.name)…",
+                        connectingView(title: "Connecting to simulator…",
                                        caption: nil)
                     } else {
                         notBootedView(device)
                     }
+                } else if let wdaError = wdaError {
+                    // WDA launch/connection failed — show the specific error
+                    // (with the install command) instead of a forever spinner.
+                    wdaErrorView(device, message: wdaError)
+                } else if wdaReady {
+                    connectingView(title: "Connecting to device…",
+                                   caption: "First connection takes ~30s while WDA starts")
                 } else {
-                    switch connectionState {
-                    case .failed(let message):
-                        // WDA launch/connection failed — show the specific error
-                        // (with the install command) instead of a forever spinner.
-                        wdaErrorView(device, message: message)
-                    default:
-                        // Installing/needs-install are covered by the full-screen
-                        // overlays ContentView layers on top; everything else is
-                        // just waiting for WDA to come up.
-                        connectingView(title: "Connecting to device…",
-                                       caption: "First connection takes ~30s while WDA starts")
-                    }
+                    wdaNotConnectedView(device)
                 }
             } else {
                 VStack(spacing: 12) {
@@ -78,20 +75,14 @@ struct ScreenView: View {
                 .foregroundStyle(.orange)
             Text("WDA connection failed")
                 .font(.headline)
-            Text("\(device.name) couldn't start WebDriverAgent.")
+            Text("\(device.name) couldn't start WebDriverAgent. \(message)")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
                 .textSelection(.enabled)
-            HStack(spacing: 8) {
-                Button("Install WDA") { onInstallWDA() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
-                Button("Dismiss") { onDismissError() }
+            HStack {
+                Button("Copy install command") { onCopyWDACommand() }
+                Button("Dismiss") { onDismissWDAError() }
                     .buttonStyle(.borderless)
             }
         }
@@ -118,6 +109,55 @@ struct ScreenView: View {
                 .multilineTextAlignment(.center)
         }
         .padding(24)
+    }
+
+    private func wdaNotConnectedView(_ device: SimDevice) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "iphone.slash")
+                .font(.system(size: 40))
+                .foregroundStyle(.orange)
+            Text("WDA not connected")
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Text("\(device.name) is detected, but WebDriverAgent isn’t connected so CajunControl can’t control it yet.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            VStack(alignment: .leading, spacing: 6) {
+                wdaStep("1", Text("First time only: run ") + wdaCommand + Text(" in Terminal."))
+                wdaStep("2", Text("Run ") + reconnectCommand + Text(" in Terminal to launch WDA and connect."))
+                wdaStep("3", Text("Wait up to 30s — brief white screen on phone, then live feed appears."))
+            }
+            .padding(.vertical, 4)
+
+            HStack(spacing: 8) {
+                Button("Copy: install-wda") { onCopyWDACommand() }
+                Button("Copy: reconnect") { onCopyReconnectCommand() }
+            }
+        }
+        .padding(24)
+    }
+
+    private var wdaCommand: Text {
+        Text("cajunctl install-wda").font(.system(.caption, design: .monospaced))
+    }
+
+    private var reconnectCommand: Text {
+        Text("cajunctl reconnect").font(.system(.caption, design: .monospaced))
+    }
+
+    private func wdaStep(_ number: String, _ text: Text) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(number)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 16, height: 16)
+                .background(Circle().fill(Color.orange))
+            text
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private static func devicePoint(from viewPoint: CGPoint, in viewSize: CGSize, deviceSize: CGSize) -> CGPoint {

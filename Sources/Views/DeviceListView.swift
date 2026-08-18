@@ -96,66 +96,25 @@ struct DeviceRow: View {
 // Full-area dim + centered card shown in the main view area when a real device
 // is selected but WDA never becomes ready (wda_status ready=false after 15s).
 struct WDAInstallOverlay: View {
-    var onInstall: () -> Void
+    var onCopy: () -> Void
     var onDismiss: () -> Void
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.55)
-            WDAInstallCard(onInstall: onInstall, onDismiss: onDismiss)
+            WDAInstallCard(onCopy: onCopy, onDismiss: onDismiss)
                 .padding(24)
         }
         .ignoresSafeArea()
     }
 }
 
-// Full-area dim + centered card shown while WDA is being launched/installed on
-// a real device. Tells the user the first-time install takes ~60s instead of
-// leaving them staring at a bare spinner.
-struct WDAInstallingOverlay: View {
-    var deviceName: String
-    // Live phase text from the in-app installer ("Compiling…", "Signing…",
-    // "Installing…"). When nil the overlay shows the generic first-time hint.
-    var phaseText: String? = nil
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.55)
-            VStack(spacing: 16) {
-                ProgressView()
-                    .controlSize(.large)
-                    .scaleEffect(1.4)
-                Text("Installing WebDriverAgent on \(deviceName)…")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                if let phaseText {
-                    Text(phaseText)
-                        .font(.system(.subheadline, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                } else {
-                    Text("This takes ~60s, first time only.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(28)
-            .frame(maxWidth: 360)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.regularMaterial)
-                    .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
-            )
-        }
-        .ignoresSafeArea()
-    }
-}
-
-// Styled card that installs WDA entirely in-app — builds it via xcodebuild with
-// live progress and installs it on the device. No terminal involved.
+// Styled card presenting the `cajunctl install-wda` command in a monospaced
+// font, with a one-click copy-to-clipboard button.
 struct WDAInstallCard: View {
-    var onInstall: () -> Void
+    var onCopy: () -> Void
     var onDismiss: () -> Void
+    @State private var copied = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -166,19 +125,39 @@ struct WDAInstallCard: View {
             Text("WDA not installed on this device")
                 .font(.headline)
 
-            Text("WebDriverAgent isn't running. Install it below to build and install it on this device, then select the device again.")
+            Text("WebDriverAgent isn't running. Run the command below to build and install it, then select the device again.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
+            Text("cajunctl install-wda")
+                .font(.system(.body, design: .monospaced))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.primary.opacity(0.06))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color.primary.opacity(0.15), lineWidth: 1)
+                )
+
             Button {
-                onInstall()
+                onCopy()
+                copied = true
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    copied = false
+                }
             } label: {
-                Label("Install WDA", systemImage: "arrow.down.circle")
+                Label(copied ? "Copied" : "Copy Command",
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
                     .frame(minWidth: 150)
             }
             .buttonStyle(.borderedProminent)
             .tint(.orange)
+            .disabled(copied)
 
             Button("Dismiss", action: onDismiss)
                 .buttonStyle(.borderless)
