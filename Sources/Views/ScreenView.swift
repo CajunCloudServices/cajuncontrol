@@ -2,7 +2,9 @@ import SwiftUI
 
 struct ScreenView: View {
     @ObservedObject var poller: ScreenshotPoller
-    var isRealDevice: Bool = false
+    var device: SimDevice?
+    var wdaReady = false
+    var onCopyWDACommand: () -> Void = {}
     @Binding var tapX: String
     @Binding var tapY: String
 
@@ -32,21 +34,95 @@ struct ScreenView: View {
                         }
                     }
                 }
-            } else if isRealDevice && poller.screenshotProvider != nil {
-                VStack(spacing: 12) {
-                    ProgressView().scaleEffect(1.5)
-                    Text("Connecting to device…").foregroundStyle(.secondary)
-                    Text("First connection takes ~30s while WDA starts")
-                        .font(.caption).foregroundStyle(.tertiary)
+            } else if let device = device {
+                // A device is selected but no frame has arrived yet.
+                if device.isSimulator {
+                    if device.isBooted {
+                        connectingView(title: "Connecting to simulator…",
+                                       caption: nil)
+                    } else {
+                        notBootedView(device)
+                    }
+                } else if wdaReady {
+                    connectingView(title: "Connecting to device…",
+                                   caption: "First connection takes ~30s while WDA starts")
+                } else {
+                    wdaNotConnectedView(device)
                 }
             } else {
                 VStack(spacing: 12) {
                     Image(systemName: "iphone").font(.system(size: 48)).foregroundStyle(.secondary)
-                    Text("No device selected or device not booted").foregroundStyle(.secondary)
+                    Text("No device selected").foregroundStyle(.secondary)
+                    Text("Pick a simulator or iPhone from the sidebar")
+                        .font(.caption).foregroundStyle(.tertiary)
                 }
             }
         }
         .frame(minWidth: 300, minHeight: 500)
+    }
+
+    private func connectingView(title: String, caption: String?) -> some View {
+        VStack(spacing: 12) {
+            ProgressView().scaleEffect(1.5)
+            Text(title).foregroundStyle(.secondary)
+            if let caption {
+                Text(caption).font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private func notBootedView(_ device: SimDevice) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "iphone").font(.system(size: 48)).foregroundStyle(.secondary)
+            Text("Simulator not booted").foregroundStyle(.secondary)
+            Text("Click “Boot” next to \(device.name) in the sidebar to start it.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+    }
+
+    private func wdaNotConnectedView(_ device: SimDevice) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "iphone.slash")
+                .font(.system(size: 40))
+                .foregroundStyle(.orange)
+            Text("WDA not connected")
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Text("\(device.name) is detected, but WebDriverAgent isn’t connected so CajunControl can’t control it yet.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            VStack(alignment: .leading, spacing: 6) {
+                wdaStep("1", "If WDA was never installed, run \(wdaCommand) in Terminal.")
+                wdaStep("2", "Click away from the phone in the sidebar, then click it again to start a WDA session.")
+                wdaStep("3", "Wait 10–20 seconds — the phone shows a brief white screen while WDA connects.")
+            }
+            .padding(.vertical, 4)
+
+            Button("Copy install command") { onCopyWDACommand() }
+        }
+        .padding(24)
+    }
+
+    private var wdaCommand: Text {
+        Text("cajunctl install-wda").font(.system(.caption, design: .monospaced))
+    }
+
+    private func wdaStep(_ number: String, _ text: Text) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(number)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 16, height: 16)
+                .background(Circle().fill(Color.orange))
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private static func devicePoint(from viewPoint: CGPoint, in viewSize: CGSize, deviceSize: CGSize) -> CGPoint {

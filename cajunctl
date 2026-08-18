@@ -205,7 +205,7 @@ case "$CMD" in
                    printf '{"wdaBundleId":"%s"}\n' "$WDA_BUNDLE" > "$HOME/.cajuncontrol/config.json"
                    echo "cajunctl: wrote ~/.cajuncontrol/config.json with wdaBundleId=$WDA_BUNDLE" >&2
                  fi
-                 echo "Done. Restart CajunControl, then select device in the sidebar to connect." >&2
+                 echo "Done. Select device in CajunControl to connect." >&2
                  ;;
   reconnect)
                  # Launch WDA on the device then create an Appium session so CajunControl can connect

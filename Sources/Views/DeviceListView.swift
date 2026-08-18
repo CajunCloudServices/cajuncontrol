@@ -3,9 +3,6 @@ import SwiftUI
 struct DeviceListView: View {
     @ObservedObject var controller: SimulatorController
     @Binding var selectedId: String?
-    var onCopyWDACommand: () -> Void = {}
-    var onDismissWDA: () -> Void = {}
-    var wdaBannerVisible = false
     var onSelect: (SimDevice) -> Void
     
     var body: some View {
@@ -23,12 +20,6 @@ struct DeviceListView: View {
                 .disabled(controller.isRefreshing)
             }
             .padding(10)
-            
-            if wdaBannerVisible {
-                WDAInstallBanner(onCopy: onCopyWDACommand, onDismiss: onDismissWDA)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 8)
-            }
             
             Divider()
             
@@ -102,41 +93,82 @@ struct DeviceRow: View {
     }
 }
 
-// Banner shown when a real device is selected but WDA never becomes ready
-// (wda_status ready=false after 15s). Offers a one-click way to copy the
-// install command to the clipboard.
-struct WDAInstallBanner: View {
+// Full-area dim + centered card shown in the main view area when a real device
+// is selected but WDA never becomes ready (wda_status ready=false after 15s).
+struct WDAInstallOverlay: View {
     var onCopy: () -> Void
     var onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Text("WDA not installed — run: cajunctl install-wda")
-                .font(.system(size: 11))
-                .foregroundStyle(.primary)
-            Spacer()
-            Button("Copy", action: onCopy)
-                .buttonStyle(.bordered)
-                .font(.system(size: 11))
-            Button {
-                onDismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-            }
-            .buttonStyle(.borderless)
-            .help("Dismiss")
+        ZStack {
+            Color.black.opacity(0.55)
+            WDAInstallCard(onCopy: onCopy, onDismiss: onDismiss)
+                .padding(24)
         }
-        .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.orange.opacity(0.12))
+        .ignoresSafeArea()
+    }
+}
+
+// Styled card presenting the `cajunctl install-wda` command in a monospaced
+// font, with a one-click copy-to-clipboard button.
+struct WDAInstallCard: View {
+    var onCopy: () -> Void
+    var onDismiss: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 34))
+                .foregroundStyle(.orange)
+
+            Text("WDA not installed on this device")
+                .font(.headline)
+
+            Text("WebDriverAgent isn't running. Run the command below to build and install it, then select the device again.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            Text("cajunctl install-wda")
+                .font(.system(.body, design: .monospaced))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.primary.opacity(0.06))
+                )
                 .overlay(
                     RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color.orange.opacity(0.5), lineWidth: 1)
+                        .stroke(Color.primary.opacity(0.15), lineWidth: 1)
                 )
+
+            Button {
+                onCopy()
+                copied = true
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    copied = false
+                }
+            } label: {
+                Label(copied ? "Copied" : "Copy Command",
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .frame(minWidth: 150)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+            .disabled(copied)
+
+            Button("Dismiss", action: onDismiss)
+                .buttonStyle(.borderless)
+                .font(.caption)
+        }
+        .padding(28)
+        .frame(maxWidth: 360)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.regularMaterial)
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
         )
     }
 }

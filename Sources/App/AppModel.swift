@@ -13,6 +13,11 @@ import Observation
     var wdaControllers: [String: WDAController] = [:]
     // Set when a real device is selected but WDA hasn't become ready within the timeout
     var wdaInstallBannerVisible = false
+    // Live WDA readiness of the selected device. True once Appium negotiates a
+    // session for it. Real devices only — always false for simulators. Drives
+    // the main-view placeholder so it can explain what to do when a real
+    // device is selected but WDA isn't connected.
+    var selectedWDAReady = false
     private var wdaMonitorTask: Task<Void, Never>?
     private let wdaReadyTimeout: TimeInterval = 15
     
@@ -370,11 +375,14 @@ import Observation
     // Monitors WDA readiness for the selected device. For real devices, if WDA
     // hasn't become ready (a session established) within wdaReadyTimeout seconds,
     // surfaces a banner telling the user WDA isn't installed, with a button to
-    // copy `cajunctl install-wda`. Simulators and non-booted devices hide the banner.
+    // copy `cajunctl install-wda`. Simulators and non-booted devices hide the
+    // banner, but every real device is monitored so selectedWDAReady reflects
+    // the live session state (it drives the main-view placeholder).
     private func startWDAMonitoring(for device: SimDevice) {
         wdaMonitorTask?.cancel()
         wdaInstallBannerVisible = false
-        guard !device.isSimulator, device.isBooted else { return }
+        selectedWDAReady = false
+        guard !device.isSimulator else { return }
         let wda = wdaController(for: device.udid)
         wdaMonitorTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -383,15 +391,20 @@ import Observation
                 // A session becomes cached only after Appium successfully
                 // negotiates WDA — i.e. WDA is installed and reachable.
                 if await wda.hasSessionId {
+                    self.selectedWDAReady = true
                     self.wdaInstallBannerVisible = false
                     return
                 }
                 if Date() >= deadline {
-                    self.wdaInstallBannerVisible = true
-                    // Keep watching: hide the banner if WDA becomes ready later
+                    let isBooted = self.controller.devices.first { $0.udid == device.udid }?.isBooted ?? device.isBooted
+                    if isBooted {
+                        self.wdaInstallBannerVisible = true
+                    }
+                    // Keep watching: flip the flag / hide the banner if WDA becomes ready later
                     while !Task.isCancelled {
                         try? await Task.sleep(nanoseconds: 1_000_000_000)
                         if await wda.hasSessionId {
+                            self.selectedWDAReady = true
                             self.wdaInstallBannerVisible = false
                             return
                         }

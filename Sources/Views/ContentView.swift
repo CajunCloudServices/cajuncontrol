@@ -17,21 +17,33 @@ struct ContentView: View {
                             model.selectDevice(device)
                         }
                     }
-                ),
-                onCopyWDACommand: { model.copyWDAInstallCommand() },
-                onDismissWDA: { model.dismissWDAInstallBanner() },
-                wdaBannerVisible: model.wdaInstallBannerVisible
+                )
             ) { device in
                 model.selectDevice(device)
             }
             .frame(minWidth: 200)
         } detail: {
             HSplitView {
+                // Resolve live state (boot, WDA) from the freshest device list so
+                // the placeholder updates when the device comes/goes.
+                let liveDevice = model.selectedDevice.flatMap { sel in
+                    model.controller.devices.first { $0.udid == sel.udid }
+                } ?? model.selectedDevice
                 ScreenView(poller: model.poller,
-                           isRealDevice: model.selectedDevice?.isSimulator == false,
+                           device: liveDevice,
+                           wdaReady: model.selectedWDAReady,
+                           onCopyWDACommand: { model.copyWDAInstallCommand() },
                            tapX: $tapX,
                            tapY: $tapY)
                     .frame(minWidth: 250)
+                    .overlay {
+                        if model.wdaInstallBannerVisible {
+                            WDAInstallOverlay(
+                                onCopy: { model.copyWDAInstallCommand() },
+                                onDismiss: { model.dismissWDAInstallBanner() }
+                            )
+                        }
+                    }
                 
                 VStack(spacing: 0) {
                     // Server status bar
