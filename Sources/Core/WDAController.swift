@@ -100,13 +100,13 @@ actor WDAController {
             ]
             if !isSimulator {
                 alwaysMatch["appium:wdaLocalPort"] = localPort
-                // usePreinstalledWDA: WDA is already on the device — Appium launches
-                // it via devicectl and connects, never building or reinstalling it.
-                // (usePrebuiltWDA / updatedWDABundleId would trigger reinstalls.)
+                // usePreinstalledWDA: skip xcodebuild entirely, just launch installed WDA.
+                // updatedWDABundleId: tells Appium which bundle to launch via devicectl.
+                //   → bundleIdForXctest = updatedWDABundleId || WDA_RUNNER_BUNDLE_ID
+                // Without updatedWDABundleId, Appium launches com.facebook.WebDriverAgentRunner.xctrunner
+                // which doesn't match our signed WDA bundle.
                 alwaysMatch["appium:usePreinstalledWDA"] = true
-                // wdaBundleId: tell Appium which installed WDA bundle to launch.
-                // Without this, Appium looks for the default facebook bundle which doesn't exist.
-                alwaysMatch["appium:wdaBundleId"] = CajunControlConfig.shared.wdaBundleId
+                alwaysMatch["appium:updatedWDABundleId"] = CajunControlConfig.shared.wdaBundleId
             }
             // Note: platformVersion is intentionally omitted — Appium detects it automatically
             let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
