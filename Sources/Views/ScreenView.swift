@@ -117,51 +117,15 @@ struct ScreenView: View {
 
     private func wdaNotConnectedView(_ device: SimDevice) -> some View {
         VStack(spacing: 14) {
-            Image(systemName: "iphone.slash")
-                .font(.system(size: 40))
-                .foregroundStyle(.orange)
-            Text("WDA not connected")
-                .font(.headline)
-                .foregroundStyle(.primary)
-            Text("\(device.name) is detected, but WebDriverAgent isn’t connected so CajunControl can’t control it yet.")
-                .font(.callout)
+            ProgressView().scaleEffect(1.5)
+            Text("Connecting to \(device.name)…")
                 .foregroundStyle(.secondary)
+            Text("Setting up WebDriverAgent for the first time — this takes about 60 seconds.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
-
-            VStack(alignment: .leading, spacing: 6) {
-                wdaStep("1", Text("First time only: run ") + wdaCommand + Text(" in Terminal."))
-                wdaStep("2", Text("Run ") + reconnectCommand + Text(" in Terminal to launch WDA and connect."))
-                wdaStep("3", Text("Wait up to 30s — brief white screen on phone, then live feed appears."))
-            }
-            .padding(.vertical, 4)
-
-            HStack(spacing: 8) {
-                Button("Copy: install-wda") { onCopyWDACommand() }
-                Button("Copy: reconnect") { onCopyReconnectCommand() }
-            }
         }
         .padding(24)
-    }
-
-    private var wdaCommand: Text {
-        Text("cajunctl install-wda").font(.system(.caption, design: .monospaced))
-    }
-
-    private var reconnectCommand: Text {
-        Text("cajunctl reconnect").font(.system(.caption, design: .monospaced))
-    }
-
-    private func wdaStep(_ number: String, _ text: Text) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text(number)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 16, height: 16)
-                .background(Circle().fill(Color.orange))
-            text
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
     }
 
     private static func devicePoint(from viewPoint: CGPoint, in viewSize: CGSize, deviceSize: CGSize) -> CGPoint {
