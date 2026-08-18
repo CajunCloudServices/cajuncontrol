@@ -387,57 +387,15 @@ enum DeviceConnectionState: Equatable {
                 let udid = device.udid
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
-                    // Launch WDA on the device (no-op if already running).
-                    // Report the error so the UI shows an actionable message
-                    // instead of a spinner that spins forever.
-                    let wdaBundle = CajunControlConfig.shared.wdaBundleId
-                    let p = Process()
-                    p.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-                    p.arguments = ["devicectl", "device", "process", "launch",
-                                   "--device", udid, wdaBundle]
-                    p.standardOutput = FileHandle.nullDevice
-                    let errPipe = Pipe()
-                    p.standardError = errPipe
+                    // Step 1: Try to create Appium session directly.
+                    // If WDA isn't installed, Appium returns wdaNotInstalled → auto-install.
+                    // If WDA is installed but not running, Appium launches it automatically.
                     do {
-                        try p.run()
+                        _ = try await wda.ensureSession()
+                    } catch WDAError.wdaNotInstalled {
+                        await self.autoInstallWDA(udid: udid, deviceName: device.name, wda: wda)
                     } catch {
-                        self.reportWDAError("Failed to launch WDA on the device: \(error.localizedDescription)")
-                        return
-                    }
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    p.waitUntilExit()
-                    if p.terminationStatus != 0 {
-                        let errMsg = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(),
-                                            encoding: .utf8) ?? "unknown error"
-                        // devicectl reports "already running" when WDA is up —
-                        // treat that as success, not a failure.
-                        let lower = errMsg.lowercased()
-                        if !lower.contains("already running"),
-                           !lower.contains("already launched"),
-                           !lower.contains("already active") {
-                            self.reportWDAError("WDA launch failed on \(device.name): \(errMsg.trimmingCharacters(in: .whitespacesAndNewlines))")
-                        }
-                    }
-                    // Now create the Appium session via WDAController. WDA takes
-                    // ~10-20s to come up, so retry until the session is created
-                    // or the deadline passes.
-                    let deadline = Date().addingTimeInterval(60)
-                    var sessionCreated = false
-                    while !Task.isCancelled && !sessionCreated {
-                        do {
-                            if try await wda.ensureSession() != nil {
-                                sessionCreated = true
-                                break
-                            }
-                        } catch WDAError.wdaNotInstalled {
-                            // WDA not on device — install it automatically then retry
-                            await self.autoInstallWDA(udid: udid, deviceName: device.name, wda: wda)
-                            return
-                        } catch {
-                            self.reportWDAError(error.localizedDescription)
-                        }
-                        if Date() >= deadline { break }
-                        try? await Task.sleep(nanoseconds: 3_000_000_000)
+                        self.reportWDAError(error.localizedDescription)
                     }
                 }
                 poller.screenshotProvider = { try await wda.screenshotViaWDA() }
