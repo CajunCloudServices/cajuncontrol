@@ -539,7 +539,7 @@ enum DeviceConnectionState: Equatable {
     }
 
     // Dismisses the "WDA not installed" prompt and goes back to connecting —
-    // the connect task may still be retrying and the monitor keeps watching.
+    // the single connect Task may still be retrying.
     func dismissWDAInstallBanner() {
         guard case .needsInstall = deviceConnectionState else { return }
         deviceConnectionState = .connecting
@@ -562,8 +562,8 @@ enum DeviceConnectionState: Equatable {
 
     func dismissWDAError() {
         guard case .failed = deviceConnectionState else { return }
-        // Back to connecting — the WDA connect task may still be retrying and
-        // the readiness monitor keeps watching for a session.
+        // Back to connecting — the single connect Task may still be retrying
+        // and will flip the state again if the failure persists.
         deviceConnectionState = .connecting
     }
 
