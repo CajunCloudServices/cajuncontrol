@@ -18,7 +18,9 @@ install: build
 	cp -R "$$APP" /Applications/CajunControl.app; \
 	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
 		-f /Applications/CajunControl.app; \
-	echo "Installed to /Applications/CajunControl.app"
+	cp cajunctl ~/bin/cajunctl; \
+	cp AGENTS.md ~/bin/AGENTS.md; \
+	echo "Installed to /Applications/CajunControl.app + ~/bin/cajunctl"
 
 run: build
 	open /Applications/CajunControl.app

@@ -240,6 +240,11 @@ for e in data:
   status)        curl -s "$BASE/status" ;;
   version)       curl -s "$BASE/version" ;;
   device)        curl -s "$BASE/devices/$DEVICE/info" ;;
+  guide|help)
+    SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+    DOC="$SCRIPT_DIR/AGENTS.md"
+    [ -f "$DOC" ] || DOC="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)/AGENTS.md"
+    cat "$DOC" 2>/dev/null || echo "Run from the cajuncontrol repo, or copy AGENTS.md to the same dir as cajunctl." ;;
   *)
     usage ;;
 esac
