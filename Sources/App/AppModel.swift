@@ -342,8 +342,22 @@ import Observation
                 // Simulator: fast simctl screenshot
                 poller.screenshotProvider = nil
             } else {
-                // Real device: use WDA via Appium
-                let wda = wdaController(for: device.udid)
+                // Real device: auto-launch WDA then connect via Appium
+                let udid = device.udid
+                let wda = wdaController(for: udid)
+                Task {
+                    // Launch WDA on the device (no-op if already running)
+                    let wdaBundle = CajunControlConfig.shared.wdaBundleId
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+                    p.arguments = ["devicectl", "device", "process", "launch",
+                                   "--device", udid, wdaBundle]
+                    p.standardOutput = FileHandle.nullDevice
+                    p.standardError = FileHandle.nullDevice
+                    try? p.run()
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    p.waitUntilExit()
+                }
                 poller.screenshotProvider = { try await wda.screenshotViaWDA() }
             }
             poller.startPolling(udid: device.udid)

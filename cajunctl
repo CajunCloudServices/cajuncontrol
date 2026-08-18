@@ -207,6 +207,25 @@ case "$CMD" in
                  fi
                  echo "Done. Restart CajunControl, then select device in the sidebar to connect." >&2
                  ;;
+  reconnect)
+                 # Launch WDA on the device then create an Appium session so CajunControl can connect
+                 TARGET="${1:-$DEVICE}"
+                 REAL="$(is_real_device "$TARGET")"
+                 if [ "$REAL" != "yes" ]; then
+                   echo "cajunctl reconnect: only needed for real devices (simulators connect automatically)" >&2
+                   exit 0
+                 fi
+                 WDA_BUNDLE="$(python3 -c "import json; print(json.load(open('$HOME/.cajuncontrol/config.json'))['wdaBundleId'])" 2>/dev/null || echo "com.cajun.wdarunner.xctrunner")"
+                 echo "Launching WDA on device..." >&2
+                 xcrun devicectl device process launch --device "$TARGET" "$WDA_BUNDLE" >/dev/null 2>&1 || true
+                 sleep 3
+                 echo "Creating Appium session..." >&2
+                 curl -sf -X POST http://localhost:4723/session \
+                   -H 'Content-Type: application/json' \
+                   -d "{\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"iOS\",\"appium:udid\":\"$TARGET\",\"appium:automationName\":\"XCUITest\",\"appium:noReset\":true,\"appium:usePrebuiltWDA\":true,\"appium:wdaBundleId\":\"$WDA_BUNDLE\",\"appium:waitForQuiescence\":false,\"appium:newCommandTimeout\":0}}}" \
+                   >/dev/null 2>&1 &
+                 echo "Done. Click '$TARGET' in CajunControl sidebar — live feed will appear in ~15s." >&2
+                 ;;
   # Assertions / waiting (useful for agents to gate on UI state)
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;
   assert_gone)   curl -s -X POST "$BASE/devices/$DEVICE/assert_not_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-3000}}" ;;

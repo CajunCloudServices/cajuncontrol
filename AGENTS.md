@@ -177,7 +177,9 @@ cajunctl install-wda          # builds + installs WDA on the phone (~60s)
 ```bash
 cajunctl status               # confirm API is up
 cajunctl devices              # confirm phone shows up
-# In CajunControl app: click away from the phone, then click it again
+# 1. Launch WDA on the phone:
+# xcrun devicectl device process launch --device <UDID> "com.cajun.wdarunner.xctrunner"
+# 2. Then click the device in the CajunControl sidebar (wait ~15s for white screen)
 # WDA takes 10-20s to connect — watch for a brief white screen on the phone
 ```
 
