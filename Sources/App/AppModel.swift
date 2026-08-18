@@ -361,8 +361,11 @@ enum DeviceConnectionState: Equatable {
     }
     
     func selectDevice(_ device: SimDevice) {
-        // Clean up previous device's WDA session
-        if let prev = selectedDevice, prev.udid != device.udid {
+        // Keep real device WDA sessions alive across device switches so Appium
+        // doesn't reinstall WDA each time the user clicks away and back.
+        // Only delete sessions when switching between two real devices.
+        if let prev = selectedDevice, prev.udid != device.udid,
+           prev.isSimulator || device.isSimulator {
             let prevController = wdaControllers[prev.udid]
             Task { await prevController?.deleteSession() }
             wdaControllers.removeValue(forKey: prev.udid)
