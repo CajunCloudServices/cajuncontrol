@@ -2,6 +2,7 @@
 
 test:
 	./tests/install_wda_test.sh
+	./tests/wda_installer_test.sh
 	./tests/smoke_test.sh
 
 build:

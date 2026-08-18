@@ -31,23 +31,26 @@ struct ContentView: View {
                 } ?? model.selectedDevice
                 ScreenView(poller: model.poller,
                            device: liveDevice,
-                           wdaReady: model.selectedWDAReady,
-                           wdaError: model.wdaError,
-                           onCopyWDACommand: { model.copyWDAInstallCommand() },
-                           onCopyReconnectCommand: {
-                               NSPasteboard.general.clearContents()
-                               NSPasteboard.general.setString("cajunctl reconnect", forType: .string)
-                           },
-                           onDismissWDAError: { model.dismissWDAError() },
+                           connectionState: model.deviceConnectionState,
+                           onInstallWDA: { model.installWDA() },
+                           onDismissError: { model.dismissWDAError() },
                            tapX: $tapX,
                            tapY: $tapY)
                     .frame(minWidth: 250)
                     .overlay {
-                        if model.wdaInstallBannerVisible {
+                        // The WDA install overlays are driven by the same observed
+                        // connection state as the placeholder beneath them.
+                        switch model.deviceConnectionState {
+                        case .installingWDA:
+                            WDAInstallingOverlay(deviceName: model.selectedDevice?.name ?? "this device",
+                                                 phaseText: model.wdaInstallProgress)
+                        case .needsInstall:
                             WDAInstallOverlay(
-                                onCopy: { model.copyWDAInstallCommand() },
+                                onInstall: { model.installWDA() },
                                 onDismiss: { model.dismissWDAInstallBanner() }
                             )
+                        default:
+                            EmptyView()
                         }
                     }
                 

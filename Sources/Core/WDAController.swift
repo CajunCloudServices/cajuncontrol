@@ -83,7 +83,7 @@ actor WDAController {
         let isSimulator = self.isSimulator
         let port = appiumPort
         let localPort = wdaLocalPort
-        let teamId = CajunControlConfig.shared.xcodeTeamId
+        let teamId = CajunControlConfig.resolveTeamId()
         let wdaBundleId = CajunControlConfig.shared.wdaBundleId
 
         let sid = try await Task.detached(priority: .userInitiated) {
@@ -102,7 +102,7 @@ actor WDAController {
                 // NOTE: do NOT set allowProvisioningUpdates — hangs xcodebuild on Xcode 26
                 guard let teamId else {
                     throw WDAError.realDevicePrecondition(
-                        "No Apple Development team ID configured. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
+                        "No Apple Development team ID configured. Add a Development certificate in Xcode → Settings → Accounts, then try again.")
                 }
                 alwaysMatch["appium:xcodeOrgId"] = teamId
                 alwaysMatch["appium:wdaBundleId"] = wdaBundleId
@@ -125,7 +125,7 @@ actor WDAController {
                 }
                 return sid
             } catch let urlError as URLError where urlError.code == .cannotConnectToHost || urlError.code == .networkConnectionLost {
-                throw WDAError.sessionFailedWithReason("Appium not running on port \(port). Start with: appium --port \(port)")
+                throw WDAError.sessionFailedWithReason("Appium isn't running on port \(port). Restart CajunControl — it starts Appium automatically.")
             } catch {
                 throw WDAError.sessionFailedWithReason(error.localizedDescription)
             }
@@ -140,11 +140,11 @@ actor WDAController {
     private func validateRealDevicePreconditions() async throws {
         guard await Self.executablePath("xcodebuild") != nil else {
             throw WDAError.realDevicePrecondition(
-                "xcodebuild not found. Install Xcode, or run 'xcode-select --install' to install Command Line Tools.")
+                "xcodebuild not found. Install Xcode from the App Store and open it once to set up developer tools, then try again.")
         }
-        guard CajunControlConfig.shared.xcodeTeamId != nil else {
+        guard CajunControlConfig.resolveTeamId() != nil else {
             throw WDAError.realDevicePrecondition(
-                "No Apple Development team ID found. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
+                "No Apple Development team ID found. Add a Development certificate in Xcode → Settings → Accounts, then try again.")
         }
         guard await Self.realDeviceConnected(udid: udid) else {
             throw WDAError.realDevicePrecondition(

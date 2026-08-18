@@ -26,7 +26,7 @@ final class CajunControlConfig: @unchecked Sendable {
         }
     }
 
-    private static func detectTeamId() -> String? {
+    static func detectTeamId() -> String? {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         proc.arguments = ["find-identity", "-v", "-p", "codesigning"]
@@ -36,6 +36,15 @@ final class CajunControlConfig: @unchecked Sendable {
         try? proc.run(); proc.waitUntilExit()
         let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         return parseTeamId(from: output)
+    }
+
+    // Returns the configured team ID, or auto-detects it on demand when not set
+    // (e.g. the config file has none and no cert existed at startup). Re-runs
+    // detectTeamId() at the point of use so a freshly-added Development cert is
+    // picked up without an app restart.
+    static func resolveTeamId() -> String? {
+        if let configured = shared.xcodeTeamId { return configured }
+        return detectTeamId()
     }
 
     // Spec: security find-identity -v -p codesigning | grep "Apple Development" | head -1
