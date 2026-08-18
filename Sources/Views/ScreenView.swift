@@ -5,6 +5,7 @@ struct ScreenView: View {
     var device: SimDevice?
     var wdaReady = false
     var onCopyWDACommand: () -> Void = {}
+    var onCopyReconnectCommand: () -> Void = {}
     @Binding var tapX: String
     @Binding var tapY: String
 
@@ -97,19 +98,26 @@ struct ScreenView: View {
                 .multilineTextAlignment(.center)
 
             VStack(alignment: .leading, spacing: 6) {
-                wdaStep("1", "If WDA was never installed, run \(wdaCommand) in Terminal.")
-                wdaStep("2", "Click away from the phone in the sidebar, then click it again to start a WDA session.")
-                wdaStep("3", "Wait 10–20 seconds — the phone shows a brief white screen while WDA connects.")
+                wdaStep("1", Text("First time only: run ") + wdaCommand + Text(" in Terminal."))
+                wdaStep("2", Text("Run ") + reconnectCommand + Text(" in Terminal to launch WDA and connect."))
+                wdaStep("3", Text("Wait up to 30s — brief white screen on phone, then live feed appears."))
             }
             .padding(.vertical, 4)
 
-            Button("Copy install command") { onCopyWDACommand() }
+            HStack(spacing: 8) {
+                Button("Copy: install-wda") { onCopyWDACommand() }
+                Button("Copy: reconnect") { onCopyReconnectCommand() }
+            }
         }
         .padding(24)
     }
 
     private var wdaCommand: Text {
         Text("cajunctl install-wda").font(.system(.caption, design: .monospaced))
+    }
+
+    private var reconnectCommand: Text {
+        Text("cajunctl reconnect").font(.system(.caption, design: .monospaced))
     }
 
     private func wdaStep(_ number: String, _ text: Text) -> some View {
@@ -119,7 +127,7 @@ struct ScreenView: View {
                 .foregroundStyle(.white)
                 .frame(width: 16, height: 16)
                 .background(Circle().fill(Color.orange))
-            Text(text)
+            text
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -67,7 +67,7 @@ actor WDAController {
                     "No Apple Development team ID configured. Add a Development certificate in Xcode (Settings/Accounts), or set \"xcodeTeamId\" in ~/.cajuncontrol/config.json.")
             }
             alwaysMatch["appium:xcodeOrgId"] = teamId
-            alwaysMatch["appium:updatedWDABundleId"] = CajunControlConfig.shared.wdaBundleId
+            alwaysMatch["appium:wdaBundleId"] = CajunControlConfig.shared.wdaBundleId
         }
         // Note: platformVersion is intentionally omitted — Appium detects it automatically
         let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]

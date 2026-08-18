@@ -22,7 +22,7 @@ import Observation
     // In-flight task that launches WDA on a real device and eagerly negotiates
     // the Appium session. Stored so it can be cancelled on device switch.
     private var wdaConnectTask: Task<Void, Never>?
-    private let wdaReadyTimeout: TimeInterval = 15
+    private let wdaReadyTimeout: TimeInterval = 45
     
     func wdaController(for udid: String) -> WDAController {
         if let c = wdaControllers[udid] { return c }

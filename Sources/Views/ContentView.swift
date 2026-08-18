@@ -33,6 +33,10 @@ struct ContentView: View {
                            device: liveDevice,
                            wdaReady: model.selectedWDAReady,
                            onCopyWDACommand: { model.copyWDAInstallCommand() },
+                           onCopyReconnectCommand: {
+                               NSPasteboard.general.clearContents()
+                               NSPasteboard.general.setString("cajunctl reconnect", forType: .string)
+                           },
                            tapX: $tapX,
                            tapY: $tapY)
                     .frame(minWidth: 250)
