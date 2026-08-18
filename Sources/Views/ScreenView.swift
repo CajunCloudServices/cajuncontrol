@@ -5,6 +5,7 @@ struct ScreenView: View {
     var device: SimDevice?
     var wdaReady = false
     var wdaError: String?
+    var deviceConnectionState: DeviceConnectionState = .idle
     var onCopyWDACommand: () -> Void = {}
     var onCopyReconnectCommand: () -> Void = {}
     var onDismissWDAError: () -> Void = {}
@@ -50,6 +51,9 @@ struct ScreenView: View {
                     // WDA launch/connection failed — show the specific error
                     // (with the install command) instead of a forever spinner.
                     wdaErrorView(device, message: wdaError)
+                } else if deviceConnectionState == .installingWDA {
+                    connectingView(title: "Installing WebDriverAgent…",
+                                   caption: "First time only — takes ~60s. Your phone may show a white screen.")
                 } else if wdaReady {
                     connectingView(title: "Connecting to device…",
                                    caption: "First connection takes ~30s while WDA starts")

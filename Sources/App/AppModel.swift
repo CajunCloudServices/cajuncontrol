@@ -417,12 +417,19 @@ enum DeviceConnectionState: Equatable {
                     }
                     // Now create the Appium session via WDAController. WDA takes
                     // ~10-20s to come up, so retry until the session is created
-                    // or the deadline passes (startWDAMonitoring keeps watching
-                    // and hides the banner once the session finally lands).
+                    // or the deadline passes.
                     let deadline = Date().addingTimeInterval(60)
-                    while !Task.isCancelled {
+                    var sessionCreated = false
+                    while !Task.isCancelled && !sessionCreated {
                         do {
-                            if try await wda.ensureSession() != nil { break }
+                            if try await wda.ensureSession() != nil {
+                                sessionCreated = true
+                                break
+                            }
+                        } catch WDAError.wdaNotInstalled {
+                            // WDA not on device — install it automatically then retry
+                            await self.autoInstallWDA(udid: udid, deviceName: device.name, wda: wda)
+                            return
                         } catch {
                             self.reportWDAError(error.localizedDescription)
                         }
@@ -485,6 +492,101 @@ enum DeviceConnectionState: Equatable {
     }
 
     // Copies `cajunctl install-wda` to the clipboard so the user can run it.
+    // Automatically builds and installs WDA on the device, then reconnects.
+    // Called when ensureSession() throws wdaNotInstalled.
+    private func autoInstallWDA(udid: String, deviceName: String, wda: WDAController) async {
+        let wdaPath = (ProcessInfo.processInfo.environment["HOME"] ?? "") +
+            "/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj"
+        guard FileManager.default.fileExists(atPath: wdaPath) else {
+            reportWDAError("WebDriverAgent not found at \(wdaPath). Install Appium first.")
+            return
+        }
+        guard let teamId = CajunControlConfig.shared.xcodeTeamId else {
+            reportWDAError("No Apple Development team ID. Add your Apple ID in Xcode → Settings → Accounts.")
+            return
+        }
+        wdaError = nil
+        wdaInstallBannerVisible = false
+        deviceConnectionState = .installingWDA
+
+        // Build WDA
+        let derivedData = NSTemporaryDirectory() + "cajun_wda_build"
+        let build = Process()
+        build.executableURL = URL(fileURLWithPath: "/usr/bin/xcodebuild")
+        build.arguments = [
+            "-project", wdaPath, "-scheme", "WebDriverAgentRunner",
+            "-destination", "id=\(udid)", "-configuration", "Debug",
+            "-derivedDataPath", derivedData,
+            "DEVELOPMENT_TEAM=\(teamId)", "CODE_SIGN_STYLE=Automatic", "build"
+        ]
+        build.standardOutput = FileHandle.nullDevice
+        build.standardError = FileHandle.nullDevice
+        do { try build.run() } catch {
+            deviceConnectionState = .idle
+            reportWDAError("Failed to start WDA build: \(error.localizedDescription)")
+            return
+        }
+        build.waitUntilExit()
+        guard build.terminationStatus == 0 else {
+            deviceConnectionState = .idle
+            reportWDAError("WDA build failed. Check Xcode signing in Settings → Accounts.")
+            return
+        }
+
+        // Find the built .app
+        guard let app = try? FileManager.default.contentsOfDirectory(
+            at: URL(fileURLWithPath: derivedData + "/Build/Products/Debug-iphoneos"),
+            includingPropertiesForKeys: nil
+        ).first(where: { $0.pathExtension == "app" && !$0.lastPathComponent.contains("PlugIns") }) else {
+            deviceConnectionState = .idle
+            reportWDAError("WDA built but .app not found.")
+            return
+        }
+
+        // Write bundle ID to config
+        if let bundle = try? String(contentsOf: app.appendingPathComponent("Info.plist"),
+                                    encoding: .utf8).components(separatedBy: "CFBundleIdentifier").dropFirst().first?
+            .components(separatedBy: "<string>").dropFirst().first?
+            .components(separatedBy: "</string>").first {
+            let configDir = (ProcessInfo.processInfo.environment["HOME"] ?? "") + "/.cajuncontrol"
+            try? FileManager.default.createDirectory(atPath: configDir, withIntermediateDirectories: true)
+            try? "{\"wdaBundleId\":\"\(bundle)\"}".write(toFile: configDir + "/config.json", atomically: true, encoding: .utf8)
+        }
+
+        // Install on device
+        let install = Process()
+        install.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        install.arguments = ["devicectl", "device", "install", "app", "--device", udid, app.path]
+        install.standardOutput = FileHandle.nullDevice
+        install.standardError = FileHandle.nullDevice
+        do { try install.run() } catch {
+            deviceConnectionState = .idle
+            reportWDAError("Failed to install WDA: \(error.localizedDescription)")
+            return
+        }
+        install.waitUntilExit()
+        guard install.terminationStatus == 0 else {
+            deviceConnectionState = .idle
+            reportWDAError("WDA install failed. Make sure \(deviceName) is unlocked and trusted.")
+            return
+        }
+
+        deviceConnectionState = .connecting
+        // Now launch and connect
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        let deadline = Date().addingTimeInterval(60)
+        while !Task.isCancelled {
+            do {
+                if try await wda.ensureSession() != nil { break }
+            } catch {
+                reportWDAError(error.localizedDescription)
+                return
+            }
+            if Date() >= deadline { break }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+        }
+    }
+
     func copyWDAInstallCommand() {
         let pb = NSPasteboard.general
         pb.clearContents()

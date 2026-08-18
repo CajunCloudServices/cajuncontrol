@@ -33,6 +33,7 @@ struct ContentView: View {
                            device: liveDevice,
                            wdaReady: model.selectedWDAReady,
                            wdaError: model.wdaError,
+                           deviceConnectionState: model.deviceConnectionState,
                            onCopyWDACommand: { model.copyWDAInstallCommand() },
                            onCopyReconnectCommand: {
                                NSPasteboard.general.clearContents()
