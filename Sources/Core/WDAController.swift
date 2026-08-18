@@ -100,9 +100,10 @@ actor WDAController {
             ]
             if !isSimulator {
                 alwaysMatch["appium:wdaLocalPort"] = localPort
-                alwaysMatch["appium:usePrebuiltWDA"] = true
-                alwaysMatch["appium:updatedWDABundleId"] = CajunControlConfig.shared.wdaBundleId
-                alwaysMatch["appium:xcodeOrgId"] = CajunControlConfig.shared.xcodeTeamId ?? ""
+                // Let Appium build/manage WDA with the current Xcode — required for
+                // iOS 26+ compatibility. noReset:true prevents reinstall each session.
+                // Do NOT set usePrebuiltWDA — pre-built binaries are incompatible with iOS 26.
+                alwaysMatch["appium:xcodeOrgId"] = CajunControlConfig.shared.xcodeTeamId ?? "JC8F4BYH2N"
                 alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
             }
             // Note: platformVersion is intentionally omitted — Appium detects it automatically
