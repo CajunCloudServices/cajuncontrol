@@ -160,3 +160,64 @@ All device actions are under `POST /devices/{udid}/<action>`. Auth is none (loop
 - `POST /devices/{udid}/push` — body `{"bundle_id", "payload"}` (simulate push notification)
 - `POST /devices/{udid}/privacy` — body `{"action", "service", "bundle_id"}` (reset privacy permission)
 - `POST /devices/{udid}/alert/accept` | `/deny` | `/dismiss` — respond to system alert
+
+## Troubleshooting
+
+### Phone not showing in app / showing as "Shutdown"
+
+`Shutdown` for a real device just means WDA isn't connected yet — the phone is detected but not active. Two causes:
+
+**1. WDA not installed on device (first time)**
+```bash
+cajunctl install-wda          # builds + installs WDA on the phone (~60s)
+# Then restart CajunControl and click the phone in the sidebar
+```
+
+**2. WDA installed but not connected**
+```bash
+cajunctl status               # confirm API is up
+cajunctl devices              # confirm phone shows up
+# In CajunControl app: click away from the phone, then click it again
+# WDA takes 10-20s to connect — watch for a brief white screen on the phone
+```
+
+**3. Phone not detected at all (doesn't appear in `cajunctl devices`)**
+- Unplug and replug the USB cable
+- Unlock the phone and tap "Trust" if prompted
+- `xcrun xctrace list devices` to verify macOS sees it
+- Restart CajunControl
+
+### `cajunctl <cmd>` returns HTTP 503 "WDA not running"
+
+WDA is installed but not currently active. Click the phone in the CajunControl sidebar to start a session. If the app shows a banner, follow it:
+```bash
+cajunctl install-wda   # if WDA was never installed
+# or just re-select the device in the sidebar
+```
+
+### `cajunctl install-wda` fails with "no Apple Development team ID"
+
+```bash
+CAJUN_TEAM_ID=JC8F4BYH2N cajunctl install-wda
+```
+
+Or add a Development certificate in Xcode (Settings → Accounts).
+
+### Screenshots work but tap/type/swipe fail
+
+WDA session may have staled. Re-select the device in the CajunControl sidebar to restart it.
+
+### App not showing in Dock / wrong icon
+
+```bash
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/CajunControl.app
+killall Dock
+```
+If that doesn't work, log out and back in — macOS icon cache is aggressive.
+
+### CajunControl not running
+
+```bash
+open /Applications/CajunControl.app
+cajunctl status   # should return JSON
+```
