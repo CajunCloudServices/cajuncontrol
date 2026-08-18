@@ -378,7 +378,10 @@ enum DeviceConnectionState: Equatable {
         wdaError = nil
         // Re-run WDA readiness monitoring for the newly selected device
         startWDAMonitoring(for: device)
-        if device.isBooted {
+        // Real devices always report "Shutdown" state via simctl even when on/connected.
+        // Treat any real device as booted; simulators must be explicitly booted.
+        let effectivelyBooted = device.isBooted || !device.isSimulator
+        if effectivelyBooted {
             if device.isSimulator {
                 // Simulator: fast simctl screenshot
                 poller.screenshotProvider = nil
