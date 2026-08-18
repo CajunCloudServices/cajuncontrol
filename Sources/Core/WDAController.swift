@@ -164,8 +164,6 @@ actor WDAController {
     static func isWDAInstallMissing(_ message: String) -> Bool {
         let lower = message.lowercased()
         return lower.contains("not installed") || lower.contains("bundle not found")
-            || lower.contains("failed to launch") || lower.contains("application failed")
-            || lower.contains("no such application") || lower.contains("cannot find")
     }
 
     // Preflight checks for real-device sessions. Real devices require
