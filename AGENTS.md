@@ -3,6 +3,38 @@
 HTTP API on `http://localhost:7070`. Controls iOS simulators and real iPhones.
 CLI: `cajunctl <command>` (on PATH on this Mac).
 
+## Real device startup (required every session)
+
+For real iPhones (iOS 17+), run this BEFORE anything else — it starts the
+RemoteXPC tunnel registry, Appium, and connects WDA:
+
+```bash
+cajuncontrol-start        # starts tunnel registry + Appium + opens app
+```
+
+If the phone still shows as not connected after ~30s, reconnect manually:
+
+```bash
+# 1. Kill stale port
+lsof -ti:8100 | xargs kill -9 2>/dev/null
+
+# 2. Launch WDA on the device
+xcrun devicectl device process launch --device YOUR_UDID "com.facebook.WebDriverAgentRunner.xctrunner"
+
+# 3. Forward the port
+iproxy 8100:8100 -u YOUR_UDID &
+
+# 4. Wait ~8s then verify
+sleep 8 && cajunctl screenshot
+```
+
+**Key facts about real device connection:**
+- Requires **appium-xcuitest-driver 12.5.0+** (12.3.2 doesn't support iOS 26)
+- Requires the **RemoteXPC tunnel registry** to be running (`cajuncontrol-start` handles this)
+- WDA bundle on this Mac: `com.facebook.WebDriverAgentRunner.xctrunner`
+- Port forwarding via `iproxy` bridges device:8100 → localhost:8100
+- Once connected, screenshot/tap/ocr work without an Appium session — CajunControl's API handles it directly
+
 ## Get started in 3 commands
 
 ```bash
