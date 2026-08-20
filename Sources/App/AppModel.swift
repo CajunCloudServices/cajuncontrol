@@ -386,12 +386,10 @@ enum DeviceConnectionState: Equatable {
                 // Simulator: fast simctl screenshot
                 poller.screenshotProvider = nil
             } else {
-                // Real device: auto-launch WDA then connect via Appium
+                // Real device: connect via Appium — the driver owns the WDA launch.
                 let udid = device.udid
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
-                    // Appium manages WDA build/install/launch entirely.
-                    // First connection takes ~60s (builds WDA). noReset:true = no reinstall after.
                     do {
                         _ = try await wda.ensureSession()
                     } catch {
@@ -469,24 +467,39 @@ enum DeviceConnectionState: Equatable {
     // messages are deduplicated so repeated retry failures don't clobber the
     // first (most specific) one the user sees.
     func reportWDAError(_ message: String) {
-        let formatted = Self.wdaErrorMessage(message)
-        guard formatted != lastWDASessionError else { return }
-        lastWDASessionError = formatted
-        wdaError = formatted
+        // A missing WDA surfaces the same canonical, actionable message from
+        // every code path (connect loop, screenshot poller) instead of a raw
+        // Appium error string.
+        let effective = WDAController.isWDAInstallMissing(message)
+            ? Self.wdaNotInstalledMessage
+            : Self.wdaErrorMessage(message)
+        if effective == Self.wdaNotInstalledMessage {
+            // WDA isn't installed — session creation is deterministic, so stop
+            // the screenshot poller too: it would otherwise POST /session
+            // forever. The flow restarts when the user re-selects the device
+            // after provisioning WDA via `cajunctl install-wda`.
+            poller.stopPolling()
+        }
+        guard effective != lastWDASessionError else { return }
+        lastWDASessionError = effective
+        wdaError = effective
     }
 
     func dismissWDAError() {
         wdaError = nil
     }
 
-    // Formats a WDA failure for display, always nudging toward the
-    // install/repair command so the user knows the recovery path.
+    // Canonical message for the one WDA failure that can't be retried away:
+    // WebDriverAgent isn't installed on the device. Session creation is
+    // deterministic in this state, so it's never retried — the only fix is
+    // provisioning WDA once (the "Copy install command" button in the UI).
+    static let wdaNotInstalledMessage = WDAErrorMessage.format("WebDriverAgent not installed")
+
+    // Formats a WDA failure for display as a clear, self-contained in-app
+    // message with the concrete reason and the next step — never a terminal
+    // command. The in-app install/copy button is the recovery path.
     private static func wdaErrorMessage(_ message: String) -> String {
-        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hint = "Run: cajunctl install-wda"
-        guard !trimmed.isEmpty else { return hint }
-        if trimmed.localizedCaseInsensitiveContains("install-wda") { return trimmed }
-        return "\(trimmed)\n\n\(hint)"
+        WDAErrorMessage.format(message)
     }
 
     func clearAllSessions() {

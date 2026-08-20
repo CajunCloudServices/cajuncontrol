@@ -26,7 +26,7 @@ usage() {
   echo "           install [app.app]  |  uninstall bundle_id  |  install-wda [udid]  |  reconnect [udid]"
   echo "           install: no path → newest iphoneos .app in DerivedData; real device → devicectl"
   echo "           install-wda: clone/build/install WebDriverAgent for a real iPhone (no arg → current device)"
-  echo "           reconnect: launch WDA + create Appium session (usePreinstalledWDA:true) for a real iPhone"
+  echo "           reconnect: create Appium session (usePreinstalledWDA:true) for a real iPhone"
   echo "Wait:      assert_exists text [ms]  |  assert_gone text [ms]"
   echo "           wait_stable  |  scroll_to text [direction]"
   echo "Device:    location lat lon  |  privacy grant|revoke|reset service bundle_id"
@@ -209,21 +209,22 @@ case "$CMD" in
                  echo "Done. Select device in CajunControl to connect." >&2
                  ;;
   reconnect)
-                 # Launch WDA on the device then create an Appium session so CajunControl can connect
+                 # Create an Appium session so CajunControl can connect (the driver owns the WDA launch)
                  TARGET="${1:-$DEVICE}"
                  REAL="$(is_real_device "$TARGET")"
                  if [ "$REAL" != "yes" ]; then
                    echo "cajunctl reconnect: only needed for real devices (simulators connect automatically)" >&2
                    exit 0
                  fi
-                 WDA_BUNDLE="$(python3 -c "import json; print(json.load(open('$HOME/.cajuncontrol/config.json'))['wdaBundleId'])" 2>/dev/null || echo "com.cajun.wdarunner.xctrunner")"
-                 echo "Launching WDA on device..." >&2
-                 xcrun devicectl device process launch --device "$TARGET" "$WDA_BUNDLE" >/dev/null 2>&1 || true
-                 sleep 3
+                 WDA_BUNDLE="$(python3 -c "import json; print(json.load(open('$HOME/.cajuncontrol/config.json'))['wdaBundleId'])" 2>/dev/null || echo "com.facebook.WebDriverAgentRunner.xctrunner")"
                  echo "Creating Appium session..." >&2
+                 # usePreinstalledWDA: Appium launches the runner already on the
+                 # phone (devicectl) and never rebuilds/reinstalls it. updatedWDABundleId
+                 # points Appium at our exact runner bundle id (full id incl.
+                 # .xctrunner, so the suffix is overridden to avoid double-appending).
                  curl -sf -X POST http://localhost:4723/session \
                    -H 'Content-Type: application/json' \
-                   -d "{\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"iOS\",\"appium:udid\":\"$TARGET\",\"appium:automationName\":\"XCUITest\",\"appium:noReset\":true,\"appium:usePreinstalledWDA\":true,\"appium:waitForQuiescence\":false,\"appium:newCommandTimeout\":0}}}" \
+                   -d "{\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"iOS\",\"appium:udid\":\"$TARGET\",\"appium:automationName\":\"XCUITest\",\"appium:noReset\":true,\"appium:usePreinstalledWDA\":true,\"appium:updatedWDABundleId\":\"$WDA_BUNDLE\",\"appium:updatedWDABundleIdSuffix\":\"\",\"appium:waitForQuiescence\":false,\"appium:newCommandTimeout\":0}}}" \
                    >/dev/null 2>&1 &
                  echo "Done. Click '$TARGET' in CajunControl sidebar — live feed will appear in ~15s." >&2
                  ;;

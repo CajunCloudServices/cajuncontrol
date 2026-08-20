@@ -15,8 +15,6 @@ actor WDAController {
     private let isSimulator: Bool
     // The OS version for this device (unused after direct-port removal, kept for init compat)
     private let deviceOSVersion: String?
-    // WDA local port — same for both simulator and real device
-    private let wdaLocalPort = 8100
 
     init(udid: String, isSimulator: Bool = true, deviceOSVersion: String? = nil) {
         self.udid = udid
@@ -88,7 +86,6 @@ actor WDAController {
         let udid = self.udid
         let isSimulator = self.isSimulator
         let port = appiumPort
-        let localPort = wdaLocalPort
 
         let sid = try await Task.detached(priority: .userInitiated) {
             var alwaysMatch: [String: Any] = [
@@ -99,21 +96,21 @@ actor WDAController {
                 "appium:shouldWaitForQuiescence": false
             ]
             if !isSimulator {
-                alwaysMatch["appium:wdaLocalPort"] = localPort
-                // Let Appium build/manage WDA with the current Xcode — required for
-                // iOS 26+ compatibility. noReset:true prevents reinstall each session.
-                // Do NOT set usePrebuiltWDA — pre-built binaries are incompatible with iOS 26.
-                alwaysMatch["appium:xcodeOrgId"] = CajunControlConfig.shared.xcodeTeamId ?? "X7RD6R662C"
+                alwaysMatch["appium:usePreinstalledWDA"] = true
+                alwaysMatch["appium:updatedWDABundleId"] = "com.facebook.WebDriverAgentRunner.xctrunner"
+                alwaysMatch["appium:wdaLaunchTimeout"] = 120000
+                alwaysMatch["appium:wdaConnectionTimeout"] = 120000
+                alwaysMatch["appium:xcodeOrgId"] = "JC8F4BYH2N"
                 alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
             }
-            // Note: platformVersion is intentionally omitted — Appium detects it automatically
+            // Note: platformVersion is intentionally omitted for simulators — Appium detects it automatically
             let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
             let url = URL(string: "http://localhost:\(port)/session")!
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            req.timeoutInterval = 30  // Keep short — WDA is pre-installed (usePreinstalledWDA:true)
+            req.timeoutInterval = 130  // Must exceed wdaLaunchTimeout/wdaConnectionTimeout (120s)
 
             // Perform the /session POST. Success carries a sessionId; failure
             // carries Appium's real error body, whose message often names the
@@ -124,7 +121,7 @@ actor WDAController {
                 let (d, _) = try await URLSession.shared.data(for: req)
                 data = d
             } catch let urlError as URLError where urlError.code == .cannotConnectToHost || urlError.code == .networkConnectionLost {
-                throw WDAError.sessionFailedWithReason("Appium not running on port \(port). Start with: appium --port \(port)")
+                throw WDAError.sessionFailedWithReason("Appium isn't running on port \(port). Restart CajunControl — it starts Appium automatically.")
             } catch {
                 throw WDAError.sessionFailedWithReason(error.localizedDescription)
             }
@@ -166,10 +163,11 @@ actor WDAController {
         return lower.contains("not installed") || lower.contains("bundle not found")
     }
 
-    // Preflight checks for real-device sessions. Real devices require
-    // xcodebuild (to build/install WDA), a connected+paired device, and an
-    // Apple Development team ID for code signing. Fails fast with a clear
-    // message instead of letting Appium surface an opaque error.
+    // Preflight checks for real-device sessions. Since the session reuses the
+    // preinstalled WDA (usePreinstalledWDA), no build or signing happens here —
+    // but the device must still be connected and paired. The xcodebuild/team
+    // checks are retained as a fail-fast hint for the legacy build path. Fails
+    // fast with a clear message instead of letting Appium surface an opaque error.
     private func validateRealDevicePreconditions() async throws {
         guard await Self.executablePath("xcodebuild") != nil else {
             throw WDAError.realDevicePrecondition(

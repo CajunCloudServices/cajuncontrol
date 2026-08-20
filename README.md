@@ -199,11 +199,18 @@ xcodebuild -project WebDriverAgent.xcodeproj \
   build
 ```
 
-When CajunControl connects to a real device it starts WDA with:
+When CajunControl connects to a real device it opens an Appium session with:
 
-- **Bundle ID:** `com.cajun.wdarunner` (auto-provisioned under team `X7RD6R662C`)
-- **Capabilities:** `usePreinstalledWDA: true`, `wdaLocalPort: 8100`
-- WDA listens on the device's local port **8100** (tunneled to the Mac over RemoteXPC)
+- **Bundle ID:** `com.facebook.WebDriverAgentRunner.xctrunner` (the runner installed on the phone; the driver owns the launch — never `xcrun devicectl device process launch` by hand, it races the driver and crashes WDA on iOS 26)
+- **Capabilities:** `usePreinstalledWDA: true`, `updatedWDABundleId: com.facebook.WebDriverAgentRunner.xctrunner`, `wdaLaunchTimeout: 120000`, `wdaConnectionTimeout: 120000`, `xcodeOrgId`, `xcodeSigningId`
+- WDA is launched over the Appium tunnel (on iOS 26 create it first with `sudo appium driver run xcuitest tunnel-creation -- --udid <UDID> --tunnel-registry-port 43000`)
+
+`usePreinstalledWDA` is the capability that stops the per-session reinstall: Appium
+launches the runner already on the phone (via `devicectl`) and never runs `xcodebuild`
+to build or install WDA. The `updatedWDABundleId` makes sure Appium targets the
+exact installed bundle id instead of falling back to the default
+`com.facebook.WebDriverAgentRunner` (which would make Appium uninstall and rebuild
+the real one on every device selection).
 
 > **Note:** `allowProvisioningUpdates` is deliberately **not** set in CajunControl — on
 > Xcode 26 it makes `xcodebuild` hang. Install WDA once (above) and let CajunControl use

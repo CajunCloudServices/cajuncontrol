@@ -5,8 +5,8 @@
 #
 # Runs standalone with NO Mac/Xcode/simulator required: a fake HTTP API on :7070
 # serves /status + /devices, a fake Appium server on :4723 records the session
-# POST body, and PATH is shadowed with a mock xcrun so the WDA launch invocation
-# can be asserted.
+# POST body, and PATH is shadowed with a mock xcrun so we can assert NO manual
+# devicectl WDA launch happens (the driver owns the launch on iOS 26).
 #
 # Usage: ./tests/reconnect_test.sh
 set -uo pipefail
@@ -112,7 +112,7 @@ set_home() {
   export HOME="$home"
 }
 
-# --- Test 1: real device → launches WDA + POSTs Appium session ---------------------
+# --- Test 1: real device → Appium session only, NO manual devicectl launch ----------
 set_home "$TMP/home1"
 mkdir -p "$TMP/home1/.cajuncontrol"
 printf '{"wdaBundleId":"com.cajun.wdarunner.xctrunner"}\n' > "$TMP/home1/.cajuncontrol/config.json"
@@ -121,7 +121,7 @@ out=$(timeout 30 "$CAJUNCTL" reconnect "$REAL_UDID" 2>&1)
 rc=$?
 sleep 1.5   # session POST is backgrounded — give the fake Appium a moment to record it
 ok=1
-grep -q "devicectl device process launch --device $REAL_UDID com.cajun.wdarunner.xctrunner" "$XCRUN_LOG" 2>/dev/null || ok=0
+[ -f "$XCRUN_LOG" ] && ok=0   # no manual xcrun devicectl launch — the driver owns it
 grep -q "BODY" "$APPIUM_LOG" 2>/dev/null || ok=0
 if [ "$rc" -eq 0 ] \
    && [ "$ok" -eq 1 ] \
@@ -137,27 +137,40 @@ want = {
     'appium:automationName': 'XCUITest',
     'appium:udid': sys.argv[2],
     'appium:usePreinstalledWDA': True,
+    'appium:updatedWDABundleId': 'com.cajun.wdarunner.xctrunner',
+    'appium:updatedWDABundleIdSuffix': '',
 }
 for k, v in want.items():
     if caps.get(k) != v:
         sys.exit(1)
 PY
 then
-    pass "real device: launches WDA then POSTs /session with usePreinstalledWDA:true"
+    pass "real device: POSTs /session with usePreinstalledWDA:true, no manual devicectl launch"
 else
-    fail "real device reconnect (rc=$rc) xcrun=[$(tr '\n' ' ' < "$XCRUN_LOG" 2>/dev/null)] appium=[$(tr '\n' ' ' < "$APPIUM_LOG" 2>/dev/null)] out=[$out]"
+    fail "real device reconnect (rc=$rc) xcrun-log-exists=$([ -f "$XCRUN_LOG" ] && echo yes || echo no) appium=[$(tr '\n' ' ' < "$APPIUM_LOG" 2>/dev/null)] out=[$out]"
 fi
 
-# --- Test 2: missing config → falls back to default bundle ID ----------------------
+# --- Test 2: missing config → falls back to the standard WDA runner bundle ----------
 set_home "$TMP/home2"
 rm -f "$XCRUN_LOG" "$APPIUM_LOG"
 out=$(timeout 30 "$CAJUNCTL" reconnect "$REAL_UDID" 2>&1)
 rc=$?
 sleep 1.5
-if [ "$rc" -eq 0 ] && grep -q "devicectl device process launch --device $REAL_UDID com.cajun.wdarunner.xctrunner" "$XCRUN_LOG" 2>/dev/null; then
-    pass "real device without config.json: defaults to com.cajun.wdarunner.xctrunner"
+if [ "$rc" -eq 0 ] \
+   && [ ! -f "$XCRUN_LOG" ] \
+   && python3 - "$APPIUM_LOG" <<'PY'
+import json, sys
+raw = open(sys.argv[1]).read()
+if 'PATH /session' not in raw:
+    sys.exit(1)
+body = raw.split('BODY ', 1)[1].strip()
+caps = json.loads(body)['capabilities']['alwaysMatch']
+sys.exit(0 if caps.get('appium:updatedWDABundleId') == 'com.facebook.WebDriverAgentRunner.xctrunner' else 1)
+PY
+then
+    pass "real device without config.json: defaults to com.facebook.WebDriverAgentRunner.xctrunner, no manual launch"
 else
-    fail "default bundle fallback (rc=$rc) xcrun=[$(tr '\n' ' ' < "$XCRUN_LOG" 2>/dev/null)] out=[$out]"
+    fail "default bundle fallback (rc=$rc) xcrun-log-exists=$([ -f "$XCRUN_LOG" ] && echo yes || echo no) appium=[$(tr '\n' ' ' < "$APPIUM_LOG" 2>/dev/null)] out=[$out]"
 fi
 
 # --- Test 3: simulator → short-circuits, no launch, no session ---------------------

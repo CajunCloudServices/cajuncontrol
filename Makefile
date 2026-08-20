@@ -3,6 +3,8 @@
 test:
 	./tests/install_wda_test.sh
 	./tests/smoke_test.sh
+	./tests/wda_not_installed_test.sh
+	./tests/wda_error_message_test.sh
 
 build:
 	@if command -v xcodegen >/dev/null 2>&1; then \

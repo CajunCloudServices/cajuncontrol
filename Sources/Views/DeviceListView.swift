@@ -125,7 +125,7 @@ struct WDAInstallCard: View {
             Text("WDA not installed on this device")
                 .font(.headline)
 
-            Text("WebDriverAgent isn't running. Run the command below to build and install it, then select the device again.")
+            Text("WebDriverAgent isn't installed on this device, so CajunControl can't connect to it. Tap “Copy Command” below to copy the one-time install command, run it, then select the device again.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

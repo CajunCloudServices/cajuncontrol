@@ -5,10 +5,12 @@ CLI: `cajunctl <command>` (on PATH on this Mac).
 
 ## Real device startup (required every session)
 
-For real iPhones (iOS 17+), run this BEFORE anything else — it starts the
-RemoteXPC tunnel registry, Appium, and connects WDA:
+For real iPhones (iOS 17+), run this BEFORE anything else. On iOS 26 the
+correct order is to create the Appium tunnel FIRST (needs sudo, keep the
+Terminal running), THEN start CajunControl:
 
 ```bash
+sudo appium driver run xcuitest tunnel-creation -- --udid <UDID> --tunnel-registry-port 43000   # separate Terminal, keep running
 cajuncontrol-start        # starts tunnel registry + Appium + opens app
 ```
 
@@ -18,15 +20,16 @@ If the phone still shows as not connected after ~30s, reconnect manually:
 # 1. Kill stale port
 lsof -ti:8100 | xargs kill -9 2>/dev/null
 
-# 2. Launch WDA on the device
-xcrun devicectl device process launch --device YOUR_UDID "com.facebook.WebDriverAgentRunner.xctrunner"
-
-# 3. Forward the port
+# 2. Forward the port
 iproxy 8100:8100 -u YOUR_UDID &
 
-# 4. Wait ~8s then verify
+# 3. Wait ~8s then verify
 sleep 8 && cajunctl screenshot
 ```
+
+**NEVER** run `xcrun devicectl device process launch` by hand — on iOS 26 it
+races the Appium driver's own launch and crashes WDA. The driver owns the WDA
+launch (`usePreinstalledWDA: true`).
 
 **Key facts about real device connection:**
 - Requires **appium-xcuitest-driver 12.5.0+** (12.3.2 doesn't support iOS 26)
@@ -207,16 +210,14 @@ cajunctl install-wda          # builds + installs WDA on the phone (~60s)
 
 **2. WDA installed but not connected**
 
-The reconnect flow is just: launch WDA with `xcrun devicectl`, then open an Appium session with `usePreinstalledWDA: true` (tells Appium to use the WDA already on the phone instead of rebuilding it). Easiest is `cajunctl reconnect <udid>`, which does exactly that. By hand:
+On iOS 26 the correct connect flow is to create the Appium tunnel FIRST, then start CajunControl. Run this in a separate Terminal (needs sudo, keep it running):
 ```bash
-xcrun devicectl device process launch --device <UDID> "com.cajun.wdarunner.xctrunner"
-# POST http://localhost:4723/session with:
-# {"capabilities":{"alwaysMatch":{"platformName":"iOS","appium:udid":"<UDID>",
-#   "appium:automationName":"XCUITest","appium:noReset":true,
-#   "appium:usePreinstalledWDA":true,
-#   "appium:waitForQuiescence":false,"appium:newCommandTimeout":0}}}
-# WDA takes 10-20s to connect — watch for a brief white screen on the phone
+sudo appium driver run xcuitest tunnel-creation -- --udid <UDID> --tunnel-registry-port 43000
+# THEN start CajunControl:
+cajuncontrol-start
 ```
+CajunControl connects with `usePreinstalledWDA: true` (tells Appium to use the WDA already on the phone instead of rebuilding it) — the driver owns the WDA launch, never run `xcrun devicectl device process launch` by hand, it races the driver and crashes WDA. `cajunctl reconnect <udid>` creates just the Appium session (`com.facebook.WebDriverAgentRunner.xctrunner`).
+
 
 **3. Phone not detected at all (doesn't appear in `cajunctl devices`)**
 - Unplug and replug the USB cable
@@ -228,7 +229,7 @@ xcrun devicectl device process launch --device <UDID> "com.cajun.wdarunner.xctru
 
 WDA is installed but not currently active. Click the phone in the CajunControl sidebar to start a session, or run the reconnect flow directly:
 ```bash
-cajunctl reconnect <udid>   # xcrun devicectl launch + Appium session (usePreinstalledWDA:true)
+cajunctl reconnect <udid>   # Appium session only (usePreinstalledWDA:true)
 cajunctl install-wda        # if WDA was never installed
 ```
 

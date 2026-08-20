@@ -924,7 +924,7 @@ final class LocalHTTPServer: @unchecked Sendable {
         let status = await wdaStatusHandler?(udid) ?? ["ready": false]
         guard (status["ready"] as? Bool) == true else {
             sendResponse(connection: connection, status: 503,
-                        body: "{\"error\":\"WDA not running\",\"hint\":\"cajunctl install-wda then re-select device in app\"}")
+                        body: "{\"error\":\"WDA not running\",\"hint\":\"Open CajunControl, tap the install button on the device, then re-select the device\"}")
             return false
         }
         return true
