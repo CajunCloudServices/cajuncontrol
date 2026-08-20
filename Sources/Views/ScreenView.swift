@@ -48,15 +48,15 @@ struct ScreenView: View {
                     } else {
                         notBootedView(device)
                     }
-                } else if let wdaError = wdaError {
-                    wdaErrorView(device, message: wdaError)
                 } else if let status = wdaStatusMessage {
-                    // Auto-install or connection in progress
+                    // Active connection/install in progress — show this, not the error
                     let isInstalling = status.contains("Installing")
                     connectingView(
                         title: status,
                         caption: isInstalling ? "Your phone may show a white screen briefly — that's normal." : nil
                     )
+                } else if let wdaError = wdaError {
+                    wdaErrorView(device, message: wdaError)
                 } else {
                     wdaNotConnectedView(device)
                 }

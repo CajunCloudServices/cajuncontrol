@@ -530,10 +530,9 @@ enum DeviceConnectionState: Equatable {
     // messages are deduplicated so repeated retry failures don't clobber the
     // first (most specific) one the user sees.
     func reportWDAError(_ message: String) {
-        // A missing WDA surfaces the same canonical, actionable message from
-        // every code path (connect loop, screenshot poller) instead of a raw
-        // Appium error string.
-        // "not installed" is now handled automatically — never surface it as a user error
+        // Suppress all errors while a connect task is actively running — the task
+        // will either succeed (clearing the error) or fail with a final error.
+        guard wdaConnectTask == nil else { return }
         guard !WDAController.isWDAInstallMissing(message) else { return }
         let effective = Self.wdaErrorMessage(message)
         guard effective != lastWDASessionError else { return }
