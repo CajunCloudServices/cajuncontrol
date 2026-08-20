@@ -213,24 +213,35 @@ case "$CMD" in
                  echo "Done. Select device in CajunControl to connect." >&2
                  ;;
   reconnect)
-                 # Create an Appium session so CajunControl can connect (the driver owns the WDA launch)
+                 # Reuse an existing Appium session for this device if one is already live.
+                 # Creating a new session kills CajunControl's session and breaks taps/swipes.
                  TARGET="${1:-$DEVICE}"
                  REAL="$(is_real_device "$TARGET")"
                  if [ "$REAL" != "yes" ]; then
-                   echo "cajunctl reconnect: only needed for real devices (simulators connect automatically)" >&2
+                   echo "cajunctl reconnect: only needed for real devices" >&2
                    exit 0
                  fi
-                 WDA_BUNDLE="$(python3 -c "import json; print(json.load(open('$HOME/.cajuncontrol/config.json'))['wdaBundleId'])" 2>/dev/null || echo "com.facebook.WebDriverAgentRunner.xctrunner")"
-                 echo "Creating Appium session..." >&2
-                 # usePreinstalledWDA: Appium launches the runner already on the
-                 # phone (devicectl) and never rebuilds/reinstalls it. updatedWDABundleId
-                 # points Appium at our exact runner bundle id (full id incl.
-                 # .xctrunner, so the suffix is overridden to avoid double-appending).
+                 # Check if an active session already exists for this device
+                 EXISTING=$(curl -sf http://localhost:4723/sessions 2>/dev/null | python3 -c "
+import sys,json
+sessions=json.load(sys.stdin).get('value',[])
+for s in sessions:
+    caps=s.get('capabilities',{})
+    if caps.get('udid','') == '$TARGET':
+        print(s.get('id',''))
+        break
+" 2>/dev/null)
+                 if [ -n "$EXISTING" ]; then
+                   echo "Reusing existing session: $EXISTING" >&2
+                   echo "Done. Session active for $TARGET — use cajunctl commands normally." >&2
+                   exit 0
+                 fi
+                 echo "Creating new Appium session for $TARGET..." >&2
                  curl -sf -X POST http://localhost:4723/session \
                    -H 'Content-Type: application/json' \
-                   -d "{\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"iOS\",\"appium:udid\":\"$TARGET\",\"appium:automationName\":\"XCUITest\",\"appium:noReset\":true,\"appium:usePreinstalledWDA\":true,\"appium:updatedWDABundleId\":\"$WDA_BUNDLE\",\"appium:updatedWDABundleIdSuffix\":\"\",\"appium:waitForQuiescence\":false,\"appium:newCommandTimeout\":0}}}" \
+                   -d "{\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"iOS\",\"appium:udid\":\"$TARGET\",\"appium:automationName\":\"XCUITest\",\"appium:noReset\":true,\"appium:usePrebuiltWDA\":true,\"appium:wdaLaunchTimeout\":300000,\"appium:wdaConnectionTimeout\":300000,\"appium:waitForQuiescence\":false,\"appium:newCommandTimeout\":0}}}" \
                    >/dev/null 2>&1 &
-                 echo "Done. Click '$TARGET' in CajunControl sidebar — live feed will appear in ~15s." >&2
+                 echo "Done. Session starting for $TARGET — live feed will appear in ~60s." >&2
                  ;;
   # Assertions / waiting (useful for agents to gate on UI state)
   assert_exists) curl -s -X POST "$BASE/devices/$DEVICE/assert_exists" -H 'Content-Type: application/json' -d "{\"text\":$(json_str "$1"),\"timeout_ms\":${2:-5000}}" ;;

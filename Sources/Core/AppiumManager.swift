@@ -89,7 +89,7 @@ final class AppiumManager: Sendable {
         guard let appium = findAppium() else { return }
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: appium)
-        proc.arguments = ["--port", "\(port)", "--log", "/tmp/cajuncontrol-appium.log", "--log-level", "error"]
+        proc.arguments = ["--port", "\(port)", "--log", "/tmp/cajuncontrol-appium.log", "--log-level", "error", "--session-override"]
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
         try? proc.run()
