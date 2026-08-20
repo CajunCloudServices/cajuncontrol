@@ -26,24 +26,44 @@ final class CajunControlConfig: @unchecked Sendable {
         }
     }
 
+    // Extracts the Apple Developer TEAM ID (e.g. JC8F4BYH2N) from the first
+    // Apple Development signing certificate in the keychain.
+    // Strategy: export the cert as PEM, parse the OU= field from the subject —
+    // that field IS the team ID, distinct from the cert's unique identifier which
+    // also appears in parentheses on the `security find-identity` output line.
     private static func detectTeamId() -> String? {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        proc.arguments = ["find-identity", "-v", "-p", "codesigning"]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = Pipe()
-        try? proc.run(); proc.waitUntilExit()
-        let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        return parseTeamId(from: output)
-    }
+        // Step 1: export the first Apple Development cert as PEM
+        let exportProc = Process()
+        exportProc.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        exportProc.arguments = ["find-certificate", "-c", "Apple Development", "-p"]
+        let exportPipe = Pipe()
+        exportProc.standardOutput = exportPipe
+        exportProc.standardError = Pipe()
+        try? exportProc.run(); exportProc.waitUntilExit()
+        let pemData = exportPipe.fileHandleForReading.readDataToEndOfFile()
+        guard !pemData.isEmpty else { return nil }
 
-    // Spec: security find-identity -v -p codesigning | grep "Apple Development" | head -1
-    // Team ID is the 10-char code in parens on the Apple Development line (NOT the SHA-1 hash prefix).
-    static func parseTeamId(from output: String) -> String? {
-        let regex = try? NSRegularExpression(pattern: #"Apple Development[^\n]*\(([A-Z0-9]{10})\)"#)
-        let ns = output as NSString
-        guard let m = regex?.firstMatch(in: output, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        // Step 2: parse OU= from the subject via openssl
+        let opensslProc = Process()
+        opensslProc.executableURL = URL(fileURLWithPath: "/usr/bin/openssl")
+        opensslProc.arguments = ["x509", "-noout", "-subject"]
+        let inPipe = Pipe()
+        let outPipe = Pipe()
+        opensslProc.standardInput = inPipe
+        opensslProc.standardOutput = outPipe
+        opensslProc.standardError = Pipe()
+        try? opensslProc.run()
+        inPipe.fileHandleForWriting.write(pemData)
+        inPipe.fileHandleForWriting.closeFile()
+        opensslProc.waitUntilExit()
+        let subject = String(data: outPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+
+        // subject looks like: subject= /UID=.../CN=Apple Development.../OU=JC8F4BYH2N/O=.../C=US
+        let regex = try? NSRegularExpression(pattern: #"OU=([A-Z0-9]{10})"#)
+        let ns = subject as NSString
+        guard let m = regex?.firstMatch(in: subject, range: NSRange(location: 0, length: ns.length)) else {
+            return nil
+        }
         return ns.substring(with: m.range(at: 1))
     }
 }
