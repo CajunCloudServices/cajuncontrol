@@ -7,42 +7,62 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		01C21475091B3AEF99645265 /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8082C8BDEC20997B5E4845A /* Device.swift */; };
 		02DD5729A53E23ACDA5E9992 /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 95F77424E1140CB580809B54 /* Vision.framework */; };
-		0EEA7635796DA92E26A7C250 /* AppiumManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A503E800042916D8E17BD9A8 /* AppiumManager.swift */; };
-		1ABDF1036C5C36B1DB0A1752 /* ControlPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A4BD3334376663F34240FC1 /* ControlPanelView.swift */; };
-		298AD3F5A184A73C05976C0D /* OCRController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DFE5DF7D080073D8CAAAD6C /* OCRController.swift */; };
-		2E413214B9CEFBB95B2671AB /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10E70C0B5C486F2DA9BB6B6 /* AppModel.swift */; };
-		4C7D02A77BCEDB20A9AF2891 /* CajunControlApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFEA7167094359B0C080791B /* CajunControlApp.swift */; };
-		5F9912595888965C1E2B91FE /* WDAController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9347E0D0FB7E0A55F1E4FAC7 /* WDAController.swift */; };
-		863A68B9E70A6D7389E0E354 /* DeviceListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB763DA3DDC9F6A30743883 /* DeviceListView.swift */; };
-		8DF7D375024F256AEA96B8DE /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F39C17110EC6B848F8875CF /* LocalHTTPServer.swift */; };
+		03197ED575D53968AF117F04 /* OCRController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CA9706D8EE9D2CC4ABC8AC1 /* OCRController.swift */; };
+		03C62661AB94803575C8B071 /* TunnelHelperClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3A03C9C5873D765270E1137 /* TunnelHelperClient.swift */; };
+		23EEA6FA9A6B1885D9BD8395 /* DeviceListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6675E06C6B6E9E2F572078B1 /* DeviceListView.swift */; };
+		33476B0F870DF7346F68BCA3 /* CajunControlConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFAF6851ED0C71AD0280A81 /* CajunControlConfig.swift */; };
+		4B1CE816B8485F837AF6E595 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C53FBE73CA928A0ED96D162 /* ContentView.swift */; };
+		537F00EAF1906D5CB4243752 /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E83F0071536FBC4CA63472 /* LocalHTTPServer.swift */; };
+		646A48B4B91C47BEA8D2CF62 /* TunnelHelperProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 172861655C560339E702AEA6 /* TunnelHelperProtocol.swift */; };
+		6BC89A1B05AC175D74DFE188 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B653B9B497E60F0BEFEB5EA /* main.swift */; };
+		8175958F0B1C3C1019EEF75E /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052A5CB9FA6E5EF1A271F126 /* AppModel.swift */; };
+		84E1B047119B2851E226046F /* CajunControlApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F0F648F3CB61C4EEB82920 /* CajunControlApp.swift */; };
+		88F5422145533109D505D585 /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90EF041A6F28B59C84244349 /* Device.swift */; };
+		9B0972554FEE8966FF7700AC /* ScreenshotPoller.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBF39A56331D530807CD582 /* ScreenshotPoller.swift */; };
+		9B98419862540AF3BBC112B6 /* TunnelHelperProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 172861655C560339E702AEA6 /* TunnelHelperProtocol.swift */; };
 		A2A8D277A4CB2D1C89A2E040 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3371D289FCD931DE097FD3AB /* Assets.xcassets */; };
-		B800C04EC1FB1E609E3C6C87 /* SimulatorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF692EE719AF0B974D64F465 /* SimulatorController.swift */; };
-		D39121A3B2D57CF32183F495 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82AF5B76535FFC4E9A88C5A1 /* ContentView.swift */; };
-		D49909A103876C07A9424198 /* CajunControlConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */; };
-		F698856C267F1B221132B22A /* ScreenshotPoller.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFAF89082C8E8277BAEC1F62 /* ScreenshotPoller.swift */; };
-		FB45BBEAB6577BE58D059179 /* ScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E912332796B14F036FF5C3 /* ScreenView.swift */; };
+		C6B3C0E9C48BDD07B3EB6B2B /* ScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3525FB502CA3B993655B35 /* ScreenView.swift */; };
+		C7D243C1E2EC32EDD09C1545 /* WDAErrorMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = B410E9FE85601E66C4B50ECB /* WDAErrorMessage.swift */; };
+		E08A2F2DBE04BE05842123A6 /* AppiumManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECEE99D8A1DB83C39FE15084 /* AppiumManager.swift */; };
+		E7116AE33230E75FD4F878E0 /* ControlPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92F37A2BFAA2751E6043501 /* ControlPanelView.swift */; };
+		E90BB7D517016B8E2B62C6BA /* SimulatorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC168BFE977F54C6C71DB47 /* SimulatorController.swift */; };
+		ECE101ED84EEFDBF10520004 /* WDAController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A5B7A4BBB9B6219CA8625F /* WDAController.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		ED20DE85C0EE33D2508CE5B2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1C81B5EF95DD5EFD6964DB97 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1FE0B8B39328AEDF7963615E;
+			remoteInfo = CajunControlHelper;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
-		0DFE5DF7D080073D8CAAAD6C /* OCRController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRController.swift; sourceTree = "<group>"; };
-		17E912332796B14F036FF5C3 /* ScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenView.swift; sourceTree = "<group>"; };
-		2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CajunControlConfig.swift; sourceTree = "<group>"; };
+		052A5CB9FA6E5EF1A271F126 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		0B3525FB502CA3B993655B35 /* ScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenView.swift; sourceTree = "<group>"; };
+		172861655C560339E702AEA6 /* TunnelHelperProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelHelperProtocol.swift; sourceTree = "<group>"; };
 		3371D289FCD931DE097FD3AB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		3CA9706D8EE9D2CC4ABC8AC1 /* OCRController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRController.swift; sourceTree = "<group>"; };
 		40FE664A105381B223414050 /* CajunControl.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CajunControl.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		6A4BD3334376663F34240FC1 /* ControlPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPanelView.swift; sourceTree = "<group>"; };
-		82AF5B76535FFC4E9A88C5A1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		8EB763DA3DDC9F6A30743883 /* DeviceListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceListView.swift; sourceTree = "<group>"; };
-		9347E0D0FB7E0A55F1E4FAC7 /* WDAController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WDAController.swift; sourceTree = "<group>"; };
+		4B653B9B497E60F0BEFEB5EA /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		6675E06C6B6E9E2F572078B1 /* DeviceListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceListView.swift; sourceTree = "<group>"; };
+		8C53FBE73CA928A0ED96D162 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		90EF041A6F28B59C84244349 /* Device.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Device.swift; sourceTree = "<group>"; };
 		95F77424E1140CB580809B54 /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = SDKROOT; };
-		9F39C17110EC6B848F8875CF /* LocalHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHTTPServer.swift; sourceTree = "<group>"; };
-		A10E70C0B5C486F2DA9BB6B6 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
-		A503E800042916D8E17BD9A8 /* AppiumManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppiumManager.swift; sourceTree = "<group>"; };
-		AFAF89082C8E8277BAEC1F62 /* ScreenshotPoller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotPoller.swift; sourceTree = "<group>"; };
-		C8082C8BDEC20997B5E4845A /* Device.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Device.swift; sourceTree = "<group>"; };
-		DF692EE719AF0B974D64F465 /* SimulatorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorController.swift; sourceTree = "<group>"; };
-		DFEA7167094359B0C080791B /* CajunControlApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CajunControlApp.swift; sourceTree = "<group>"; };
+		96F0F648F3CB61C4EEB82920 /* CajunControlApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CajunControlApp.swift; sourceTree = "<group>"; };
+		98E83F0071536FBC4CA63472 /* LocalHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHTTPServer.swift; sourceTree = "<group>"; };
+		A3A03C9C5873D765270E1137 /* TunnelHelperClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelHelperClient.swift; sourceTree = "<group>"; };
+		B410E9FE85601E66C4B50ECB /* WDAErrorMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WDAErrorMessage.swift; sourceTree = "<group>"; };
+		D4A5B7A4BBB9B6219CA8625F /* WDAController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WDAController.swift; sourceTree = "<group>"; };
+		D92F37A2BFAA2751E6043501 /* ControlPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPanelView.swift; sourceTree = "<group>"; };
+		DEBF39A56331D530807CD582 /* ScreenshotPoller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotPoller.swift; sourceTree = "<group>"; };
+		DEFAF6851ED0C71AD0280A81 /* CajunControlConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CajunControlConfig.swift; sourceTree = "<group>"; };
+		EC8B8430FD5EDB163F760656 /* CajunControlHelper */ = {isa = PBXFileReference; includeInIndex = 0; path = CajunControlHelper; sourceTree = BUILT_PRODUCTS_DIR; };
+		ECC168BFE977F54C6C71DB47 /* SimulatorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorController.swift; sourceTree = "<group>"; };
+		ECEE99D8A1DB83C39FE15084 /* AppiumManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppiumManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -57,38 +77,58 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		32D7CFEF5E1A4AEFC5310628 /* Views */ = {
+		1942EDBE8AC15A9103AD9A21 /* Views */ = {
 			isa = PBXGroup;
 			children = (
-				82AF5B76535FFC4E9A88C5A1 /* ContentView.swift */,
-				6A4BD3334376663F34240FC1 /* ControlPanelView.swift */,
-				8EB763DA3DDC9F6A30743883 /* DeviceListView.swift */,
-				17E912332796B14F036FF5C3 /* ScreenView.swift */,
+				8C53FBE73CA928A0ED96D162 /* ContentView.swift */,
+				D92F37A2BFAA2751E6043501 /* ControlPanelView.swift */,
+				6675E06C6B6E9E2F572078B1 /* DeviceListView.swift */,
+				0B3525FB502CA3B993655B35 /* ScreenView.swift */,
 			);
-			path = Views;
+			name = Views;
+			path = Sources/Views;
+			sourceTree = "<group>";
+		};
+		294CC43A88B9EF90A417A4F8 /* Helper */ = {
+			isa = PBXGroup;
+			children = (
+				4B653B9B497E60F0BEFEB5EA /* main.swift */,
+			);
+			name = Helper;
+			path = Sources/Helper;
+			sourceTree = "<group>";
+		};
+		3B3A0015BD3D89BF67C719CC /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				90EF041A6F28B59C84244349 /* Device.swift */,
+			);
+			name = Models;
+			path = Sources/Models;
+			sourceTree = "<group>";
+		};
+		3F11DC4649AF7E92495E2468 /* Server */ = {
+			isa = PBXGroup;
+			children = (
+				98E83F0071536FBC4CA63472 /* LocalHTTPServer.swift */,
+			);
+			name = Server;
+			path = Sources/Server;
 			sourceTree = "<group>";
 		};
 		44DA81C92F73505592CA76D6 = {
 			isa = PBXGroup;
 			children = (
+				A83F41001A5F5ACF142C2C97 /* App */,
+				A1D449DC272A551436B17974 /* Core */,
+				294CC43A88B9EF90A417A4F8 /* Helper */,
+				3B3A0015BD3D89BF67C719CC /* Models */,
 				8A424178308C20CF4471C9C1 /* Resources */,
-				CE0D029A47DAFB702E8A8425 /* Sources */,
+				3F11DC4649AF7E92495E2468 /* Server */,
+				1942EDBE8AC15A9103AD9A21 /* Views */,
 				8CB444EA6C894935B39E5DA5 /* Frameworks */,
 				D07F5C1FE097D36898403158 /* Products */,
 			);
-			sourceTree = "<group>";
-		};
-		5E5AAACEE77437D1485A6131 /* Core */ = {
-			isa = PBXGroup;
-			children = (
-				A503E800042916D8E17BD9A8 /* AppiumManager.swift */,
-				2F947DBE33E7C2D87ACEC2D7 /* CajunControlConfig.swift */,
-				0DFE5DF7D080073D8CAAAD6C /* OCRController.swift */,
-				AFAF89082C8E8277BAEC1F62 /* ScreenshotPoller.swift */,
-				DF692EE719AF0B974D64F465 /* SimulatorController.swift */,
-				9347E0D0FB7E0A55F1E4FAC7 /* WDAController.swift */,
-			);
-			path = Core;
 			sourceTree = "<group>";
 		};
 		8A424178308C20CF4471C9C1 /* Resources */ = {
@@ -107,47 +147,38 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		9DCFEF06239E6EB76B6C9F60 /* Server */ = {
+		A1D449DC272A551436B17974 /* Core */ = {
 			isa = PBXGroup;
 			children = (
-				9F39C17110EC6B848F8875CF /* LocalHTTPServer.swift */,
+				ECEE99D8A1DB83C39FE15084 /* AppiumManager.swift */,
+				DEFAF6851ED0C71AD0280A81 /* CajunControlConfig.swift */,
+				3CA9706D8EE9D2CC4ABC8AC1 /* OCRController.swift */,
+				DEBF39A56331D530807CD582 /* ScreenshotPoller.swift */,
+				ECC168BFE977F54C6C71DB47 /* SimulatorController.swift */,
+				A3A03C9C5873D765270E1137 /* TunnelHelperClient.swift */,
+				172861655C560339E702AEA6 /* TunnelHelperProtocol.swift */,
+				D4A5B7A4BBB9B6219CA8625F /* WDAController.swift */,
+				B410E9FE85601E66C4B50ECB /* WDAErrorMessage.swift */,
 			);
-			path = Server;
+			name = Core;
+			path = Sources/Core;
 			sourceTree = "<group>";
 		};
-		9E332E80B0048FB7B372E9EF /* Models */ = {
+		A83F41001A5F5ACF142C2C97 /* App */ = {
 			isa = PBXGroup;
 			children = (
-				C8082C8BDEC20997B5E4845A /* Device.swift */,
+				052A5CB9FA6E5EF1A271F126 /* AppModel.swift */,
+				96F0F648F3CB61C4EEB82920 /* CajunControlApp.swift */,
 			);
-			path = Models;
-			sourceTree = "<group>";
-		};
-		C145DB27F83E5F90DE6D4E71 /* App */ = {
-			isa = PBXGroup;
-			children = (
-				A10E70C0B5C486F2DA9BB6B6 /* AppModel.swift */,
-				DFEA7167094359B0C080791B /* CajunControlApp.swift */,
-			);
-			path = App;
-			sourceTree = "<group>";
-		};
-		CE0D029A47DAFB702E8A8425 /* Sources */ = {
-			isa = PBXGroup;
-			children = (
-				C145DB27F83E5F90DE6D4E71 /* App */,
-				5E5AAACEE77437D1485A6131 /* Core */,
-				9E332E80B0048FB7B372E9EF /* Models */,
-				9DCFEF06239E6EB76B6C9F60 /* Server */,
-				32D7CFEF5E1A4AEFC5310628 /* Views */,
-			);
-			path = Sources;
+			name = App;
+			path = Sources/App;
 			sourceTree = "<group>";
 		};
 		D07F5C1FE097D36898403158 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				40FE664A105381B223414050 /* CajunControl.app */,
+				EC8B8430FD5EDB163F760656 /* CajunControlHelper */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -155,6 +186,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		1FE0B8B39328AEDF7963615E /* CajunControlHelper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1366F07E0F555D4509C87386 /* Build configuration list for PBXNativeTarget "CajunControlHelper" */;
+			buildPhases = (
+				FF3F45A95BCC8607C06067BC /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CajunControlHelper;
+			packageProductDependencies = (
+			);
+			productName = CajunControlHelper;
+			productReference = EC8B8430FD5EDB163F760656 /* CajunControlHelper */;
+			productType = "com.apple.product-type.tool";
+		};
 		BFA353DBC97A7090EFAA9763 /* CajunControl */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 786312AB0AABBDBBDE399244 /* Build configuration list for PBXNativeTarget "CajunControl" */;
@@ -162,10 +210,12 @@
 				92C2C33C22A29C4E50763D14 /* Sources */,
 				F8DF86484615F6308BCF4574 /* Resources */,
 				6EEB43764418639202D7C732 /* Frameworks */,
+				90A818908A38F0C05D69945D /* Install Helper into LaunchDaemons */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				F80F36A1253404E520CE39FB /* PBXTargetDependency */,
 			);
 			name = CajunControl;
 			packageProductDependencies = (
@@ -183,8 +233,12 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					1FE0B8B39328AEDF7963615E = {
+						DevelopmentTeam = JC8F4BYH2N;
+						ProvisioningStyle = Automatic;
+					};
 					BFA353DBC97A7090EFAA9763 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = JC8F4BYH2N;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -203,6 +257,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				1FE0B8B39328AEDF7963615E /* CajunControlHelper */,
 				BFA353DBC97A7090EFAA9763 /* CajunControl */,
 			);
 		};
@@ -219,29 +274,73 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		90A818908A38F0C05D69945D /* Install Helper into LaunchDaemons */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/com.cajuncloudservices.cajuncontrolhelper",
+				"$(SRCROOT)/Resources/LaunchDaemons/com.cajuncloudservices.cajuncontrolhelper.plist",
+			);
+			name = "Install Helper into LaunchDaemons";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/Contents/Library/LaunchDaemons/com.cajuncloudservices.cajuncontrolhelper",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "DEST=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Library/LaunchDaemons\"\nmkdir -p \"$DEST\"\nHELPER=\"${BUILT_PRODUCTS_DIR}/com.cajuncloudservices.cajuncontrolhelper\"\nif [ -f \"$HELPER\" ]; then\n  cp \"$HELPER\" \"$DEST/\"\nfi\nPLIST=\"${SRCROOT}/Resources/LaunchDaemons/com.cajuncloudservices.cajuncontrolhelper.plist\"\nif [ -f \"$PLIST\" ]; then\n  cp \"$PLIST\" \"$DEST/\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		92C2C33C22A29C4E50763D14 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2E413214B9CEFBB95B2671AB /* AppModel.swift in Sources */,
-				0EEA7635796DA92E26A7C250 /* AppiumManager.swift in Sources */,
-				4C7D02A77BCEDB20A9AF2891 /* CajunControlApp.swift in Sources */,
-				D49909A103876C07A9424198 /* CajunControlConfig.swift in Sources */,
-				D39121A3B2D57CF32183F495 /* ContentView.swift in Sources */,
-				1ABDF1036C5C36B1DB0A1752 /* ControlPanelView.swift in Sources */,
-				01C21475091B3AEF99645265 /* Device.swift in Sources */,
-				863A68B9E70A6D7389E0E354 /* DeviceListView.swift in Sources */,
-				8DF7D375024F256AEA96B8DE /* LocalHTTPServer.swift in Sources */,
-				298AD3F5A184A73C05976C0D /* OCRController.swift in Sources */,
-				FB45BBEAB6577BE58D059179 /* ScreenView.swift in Sources */,
-				F698856C267F1B221132B22A /* ScreenshotPoller.swift in Sources */,
-				B800C04EC1FB1E609E3C6C87 /* SimulatorController.swift in Sources */,
-				5F9912595888965C1E2B91FE /* WDAController.swift in Sources */,
+				8175958F0B1C3C1019EEF75E /* AppModel.swift in Sources */,
+				E08A2F2DBE04BE05842123A6 /* AppiumManager.swift in Sources */,
+				84E1B047119B2851E226046F /* CajunControlApp.swift in Sources */,
+				33476B0F870DF7346F68BCA3 /* CajunControlConfig.swift in Sources */,
+				4B1CE816B8485F837AF6E595 /* ContentView.swift in Sources */,
+				E7116AE33230E75FD4F878E0 /* ControlPanelView.swift in Sources */,
+				88F5422145533109D505D585 /* Device.swift in Sources */,
+				23EEA6FA9A6B1885D9BD8395 /* DeviceListView.swift in Sources */,
+				537F00EAF1906D5CB4243752 /* LocalHTTPServer.swift in Sources */,
+				03197ED575D53968AF117F04 /* OCRController.swift in Sources */,
+				C6B3C0E9C48BDD07B3EB6B2B /* ScreenView.swift in Sources */,
+				9B0972554FEE8966FF7700AC /* ScreenshotPoller.swift in Sources */,
+				E90BB7D517016B8E2B62C6BA /* SimulatorController.swift in Sources */,
+				03C62661AB94803575C8B071 /* TunnelHelperClient.swift in Sources */,
+				646A48B4B91C47BEA8D2CF62 /* TunnelHelperProtocol.swift in Sources */,
+				ECE101ED84EEFDBF10520004 /* WDAController.swift in Sources */,
+				C7D243C1E2EC32EDD09C1545 /* WDAErrorMessage.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF3F45A95BCC8607C06067BC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9B98419862540AF3BBC112B6 /* TunnelHelperProtocol.swift in Sources */,
+				6BC89A1B05AC175D74DFE188 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F80F36A1253404E520CE39FB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1FE0B8B39328AEDF7963615E /* CajunControlHelper */;
+			targetProxy = ED20DE85C0EE33D2508CE5B2 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		067E7B492BE092D57F873A88 /* Release */ = {
@@ -249,6 +348,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = CajunControl.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -293,12 +393,11 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
-				ENABLE_HARDENED_RUNTIME = NO;
+				DEVELOPMENT_TEAM = JC8F4BYH2N;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -325,6 +424,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = CajunControl.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -335,6 +435,50 @@
 				SDKROOT = macosx;
 			};
 			name = Debug;
+		};
+		BC7C0E3B75C42D2560D6FFA8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CajunControlHelper.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = JC8F4BYH2N;
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cajun.CajunControlHelper;
+				PRODUCT_NAME = com.cajuncloudservices.cajuncontrolhelper;
+				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		CE1241952B384A1EB4603ACE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CajunControlHelper.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = JC8F4BYH2N;
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cajun.CajunControlHelper;
+				PRODUCT_NAME = com.cajuncloudservices.cajuncontrolhelper;
+				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
 		};
 		F0A94A77F724FAB5C791771C /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -369,12 +513,11 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_HARDENED_RUNTIME = NO;
+				DEVELOPMENT_TEAM = JC8F4BYH2N;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -406,6 +549,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		1366F07E0F555D4509C87386 /* Build configuration list for PBXNativeTarget "CajunControlHelper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BC7C0E3B75C42D2560D6FFA8 /* Debug */,
+				CE1241952B384A1EB4603ACE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		786312AB0AABBDBBDE399244 /* Build configuration list for PBXNativeTarget "CajunControl" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

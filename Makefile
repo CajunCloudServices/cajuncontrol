@@ -21,6 +21,8 @@ install: build
 	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
 		-f /Applications/CajunControl.app; \
 	cp cajunctl ~/bin/cajunctl; \
+	cp cajuncontrol-start ~/bin/cajuncontrol-start; \
+	chmod +x ~/bin/cajuncontrol-start; \
 	cp AGENTS.md ~/bin/AGENTS.md; \
 	echo "Installed to /Applications/CajunControl.app + ~/bin/cajunctl"
 

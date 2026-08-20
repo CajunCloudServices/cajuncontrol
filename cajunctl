@@ -206,8 +206,9 @@ case "$CMD" in
                               plutil -extract CFBundleIdentifier raw "$APP/Info.plist" 2>/dev/null || true)
                  if [ -n "$WDA_BUNDLE" ]; then
                    mkdir -p "$HOME/.cajuncontrol"
-                   printf '{"wdaBundleId":"%s"}\n' "$WDA_BUNDLE" > "$HOME/.cajuncontrol/config.json"
-                   echo "cajunctl: wrote ~/.cajuncontrol/config.json with wdaBundleId=$WDA_BUNDLE" >&2
+                   TEAM="$(detect_team_id)"
+                   printf '{"wdaBundleId":"%s","xcodeTeamId":"%s"}\n' "$WDA_BUNDLE" "$TEAM" > "$HOME/.cajuncontrol/config.json"
+                   echo "cajunctl: wrote ~/.cajuncontrol/config.json (bundle=$WDA_BUNDLE team=$TEAM)" >&2
                  fi
                  echo "Done. Select device in CajunControl to connect." >&2
                  ;;

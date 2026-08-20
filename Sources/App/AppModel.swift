@@ -18,26 +18,18 @@ enum DeviceConnectionState: Equatable {
     var selectedDevice: SimDevice?
     var serverRunning = false
     var serverError: String?
-    // WDAController is created per device when selected
     var wdaControllers: [String: WDAController] = [:]
-    // Set when a real device is selected but WDA hasn't become ready within the timeout
-    var wdaInstallBannerVisible = false
-    // Live WDA readiness of the selected device. True once Appium negotiates a
-    // session for it. Real devices only — always false for simulators. Drives
-    // the main-view placeholder so it can explain what to do when a real
-    // device is selected but WDA isn't connected.
+    var wdaInstallBannerVisible = false  // kept for ScreenView compat; always false now
     var selectedWDAReady = false
-    // Specific error from WDA launch/connection (device not connected, WDA not
-    // installed, session creation failed). Set so the UI can show an actionable
-    // message instead of a spinner that spins forever. Cleared when a frame
-    // arrives, WDA becomes ready, the user dismisses, or a new device is picked.
     var wdaError: String?
+    // Human-readable status shown while connecting / installing WDA
+    var wdaStatusMessage: String?
+    // One-time dep-check error (Node not found, etc.)
+    var setupError: String?
     private var wdaMonitorTask: Task<Void, Never>?
-    // In-flight task that launches WDA on a real device and eagerly negotiates
-    // the Appium session. Stored so it can be cancelled on device switch.
     private var wdaConnectTask: Task<Void, Never>?
     private var lastWDASessionError: String?
-    private let wdaReadyTimeout: TimeInterval = 45
+    private let wdaReadyTimeout: TimeInterval = 180  // includes WDA install time
     
     func wdaController(for udid: String) -> WDAController {
         if let c = wdaControllers[udid] { return c }
@@ -63,7 +55,10 @@ enum DeviceConnectionState: Equatable {
     }
     
     func start() async {
-        // Auto-start Appium if not running
+        // Install Node/Appium/driver if missing, then start Appium
+        if let err = await AppiumManager.shared.ensureDependencies() {
+            setupError = err
+        }
         await AppiumManager.shared.ensureRunning()
         await controller.refresh()
         poller.onError = { [weak self] message in
@@ -391,8 +386,14 @@ enum DeviceConnectionState: Equatable {
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
                     do {
+                        self.wdaStatusMessage = "Connecting to \(device.name)…"
                         _ = try await wda.ensureSession()
+                        self.wdaStatusMessage = nil
+                    } catch WDAError.wdaNotInstalled {
+                        // WDA missing — install it automatically, then retry
+                        await self.autoInstallAndConnect(device: device, wda: wda)
                     } catch {
+                        self.wdaStatusMessage = nil
                         self.reportWDAError(error.localizedDescription)
                     }
                 }
@@ -450,18 +451,30 @@ enum DeviceConnectionState: Equatable {
         }
     }
 
-    // Copies `cajunctl install-wda` to the clipboard so the user can run it.
-    // Automatically builds and installs WDA on the device, then reconnects.
+    // Builds + installs WDA on the device automatically, then retries the session.
     // Called when ensureSession() throws wdaNotInstalled.
-    func copyWDAInstallCommand() {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString("cajunctl install-wda", forType: .string)
+    private func autoInstallAndConnect(device: SimDevice, wda: WDAController) async {
+        guard let teamId = CajunControlConfig.shared.xcodeTeamId else {
+            reportWDAError("Apple Developer team ID not found. Run `cajunctl install-wda` once to configure.")
+            return
+        }
+        wdaStatusMessage = "Installing WebDriverAgent on \(device.name)… (this takes ~2 minutes once)"
+        if let err = await AppiumManager.shared.installWDA(udid: device.udid, teamId: teamId) {
+            wdaStatusMessage = nil
+            reportWDAError(err)
+            return
+        }
+        wdaStatusMessage = "Connecting to \(device.name)…"
+        do {
+            _ = try await wda.ensureSession()
+            wdaStatusMessage = nil
+        } catch {
+            wdaStatusMessage = nil
+            reportWDAError(error.localizedDescription)
+        }
     }
 
-    func dismissWDAInstallBanner() {
-        wdaInstallBannerVisible = false
-    }
+    func dismissWDAInstallBanner() { wdaInstallBannerVisible = false }
 
     // Records a WDA launch/connection failure for the selected device. Error
     // messages are deduplicated so repeated retry failures don't clobber the
@@ -470,16 +483,9 @@ enum DeviceConnectionState: Equatable {
         // A missing WDA surfaces the same canonical, actionable message from
         // every code path (connect loop, screenshot poller) instead of a raw
         // Appium error string.
-        let effective = WDAController.isWDAInstallMissing(message)
-            ? Self.wdaNotInstalledMessage
-            : Self.wdaErrorMessage(message)
-        if effective == Self.wdaNotInstalledMessage {
-            // WDA isn't installed — session creation is deterministic, so stop
-            // the screenshot poller too: it would otherwise POST /session
-            // forever. The flow restarts when the user re-selects the device
-            // after provisioning WDA via `cajunctl install-wda`.
-            poller.stopPolling()
-        }
+        // "not installed" is now handled automatically — never surface it as a user error
+        guard !WDAController.isWDAInstallMissing(message) else { return }
+        let effective = Self.wdaErrorMessage(message)
         guard effective != lastWDASessionError else { return }
         lastWDASessionError = effective
         wdaError = effective

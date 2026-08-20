@@ -3,6 +3,12 @@ import AppKit
 
 @main
 struct CajunControlApp: App {
+    init() {
+        // Register the privileged helper at launch so tunnel creation requires no sudo.
+        // First run opens System Settings → Login Items for one-time user approval.
+        TunnelHelperClient.register()
+    }
+
     var body: some Scene {
         WindowGroup("CajunControl") {
             ContentView()

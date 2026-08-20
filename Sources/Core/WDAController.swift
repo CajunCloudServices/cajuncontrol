@@ -74,18 +74,118 @@ actor WDAController {
     // Performs the Appium POST /session call on a background task (Task.detached)
     // so the main thread is never blocked on the network round-trip. Returns the
     // new session ID. Does not mutate actor state — the caller stores it.
+    // Tunnel registry port used by `sudo appium driver run xcuitest tunnel-creation`
+    private static let tunnelRegistryPort = 43000
+
+    // Persistent xcodebuild processes keyed by UDID. Kept alive across sessions so
+    // WDA never needs to reinstall — it only installs once when xcodebuild first runs.
+    nonisolated(unsafe) private static var wdaProcesses: [String: Process] = [:]
+    nonisolated(unsafe) private static let wdaProcessLock = NSLock()
+
+    // Resolves the device's RemoteXPC IPv6 address from the local tunnel registry.
+    // Returns nil if the tunnel isn't running (no registry or device not registered).
+    private static func resolveDeviceIPv6(udid: String) async -> String? {
+        let url = URL(string: "http://localhost:\(tunnelRegistryPort)/remotexpc/tunnels/\(udid)")!
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 3
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let addr = json["address"] as? String else { return nil }
+        return addr
+    }
+
+    // Checks whether WDA is already serving at the given IPv6 address on port 8100.
+    private static func wdaIsLive(ipv6: String) async -> Bool {
+        guard let url = URL(string: "http://[\(ipv6)]:8100/status") else { return false }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 3
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (json["value"] as? [String: Any])?["build"] != nil else { return false }
+        return true
+    }
+
+    // Starts xcodebuild test-without-building for a given device if one isn't already
+    // running. Stores the process in wdaProcesses so it outlives the actor and is
+    // never started twice for the same device (avoiding reinstall loops).
+    private static func launchWDAViaXcodebuild(udid: String, teamId: String) {
+        wdaProcessLock.lock()
+        defer { wdaProcessLock.unlock() }
+        // Don't start a second xcodebuild if one is already running for this device
+        if let existing = wdaProcesses[udid], existing.isRunning { return }
+        let wdaPath = NSHomeDirectory() + "/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent"
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcodebuild")
+        proc.arguments = [
+            "test-without-building",
+            "-project", "\(wdaPath)/WebDriverAgent.xcodeproj",
+            "-scheme", "WebDriverAgentRunner",
+            "-destination", "id=\(udid)",
+            "DEVELOPMENT_TEAM=\(teamId)",
+            "CODE_SIGN_IDENTITY=Apple Development",
+            "GCC_TREAT_WARNINGS_AS_ERRORS=0",
+            "COMPILER_INDEX_STORE_ENABLE=NO"
+        ]
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        try? proc.run()
+        wdaProcesses[udid] = proc
+        print("[WDAController] xcodebuild started for \(udid) (PID \(proc.processIdentifier))")
+    }
+
+    // Ensures WDA is running on the device via its RemoteXPC tunnel IPv6 address.
+    // Starts xcodebuild if WDA isn't already live. Returns the WDA base URL to use.
+    // Uses the privileged helper (if installed) to create the tunnel automatically.
+    private func ensureWDALive(udid: String, teamId: String) async throws -> String {
+        // If the helper is installed, ask it to start the tunnel (no sudo needed).
+        // Fire-and-forget: the helper manages the lifecycle; we just poll until it's up.
+        if TunnelHelperClient.isInstalled {
+            try? await TunnelHelperClient.startTunnel(udid: udid)
+        }
+
+        guard let ipv6 = await Self.resolveDeviceIPv6(udid: udid) else {
+            throw WDAError.realDevicePrecondition(
+                "RemoteXPC tunnel not running for device \(udid).\n\nCajunControl will manage this automatically after you approve the helper in System Settings → General → Login Items.")
+        }
+        let wdaURL = "http://[\(ipv6)]:8100"
+
+        // Already live — skip xcodebuild
+        if await Self.wdaIsLive(ipv6: ipv6) { return wdaURL }
+
+        // Start xcodebuild to boot WDA (no-op if already running), then poll until ready
+        print("[WDAController] Starting WDA via xcodebuild for \(udid)")
+        Self.launchWDAViaXcodebuild(udid: udid, teamId: teamId)
+
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline {
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+            if await Self.wdaIsLive(ipv6: ipv6) {
+                print("[WDAController] WDA live at \(wdaURL)")
+                return wdaURL
+            }
+        }
+        throw WDAError.sessionFailedWithReason("WebDriverAgent failed to start within 120s. Make sure the tunnel is running and the phone is unlocked.")
+    }
+
     private func createSession() async throws -> String {
-        // Real device: preflight before asking Appium to build/install WDA, so a
-        // missing toolchain / unplugged device / missing signing config fails fast
-        // with a clear message instead of an opaque Appium error. Runs on the
-        // actor (subprocess work, never the network) so it can't stall the UI.
         if !isSimulator {
             try await validateRealDevicePreconditions()
         }
-        // Snapshot Sendable values so the detached task has no actor access.
         let udid = self.udid
         let isSimulator = self.isSimulator
         let port = appiumPort
+
+        // For real devices, resolve WDA's URL through the RemoteXPC tunnel before
+        // handing off to Appium. This avoids Appium's broken localhost port-forwarding
+        // path and connects directly to the device's IPv6 address on port 8100.
+        let wdaURL: String?
+        if !isSimulator, let teamId = CajunControlConfig.shared.xcodeTeamId {
+            wdaURL = try await ensureWDALive(udid: udid, teamId: teamId)
+        } else {
+            wdaURL = nil
+        }
 
         let sid = try await Task.detached(priority: .userInitiated) {
             var alwaysMatch: [String: Any] = [
@@ -96,21 +196,26 @@ actor WDAController {
                 "appium:shouldWaitForQuiescence": false
             ]
             if !isSimulator {
-                alwaysMatch["appium:usePreinstalledWDA"] = true
-                alwaysMatch["appium:updatedWDABundleId"] = "com.facebook.WebDriverAgentRunner.xctrunner"
-                alwaysMatch["appium:wdaLaunchTimeout"] = 120000
-                alwaysMatch["appium:wdaConnectionTimeout"] = 120000
-                alwaysMatch["appium:xcodeOrgId"] = "JC8F4BYH2N"
-                alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
+                if let url = wdaURL {
+                    // WDA is already running — point Appium straight at it.
+                    // No usePreinstalledWDA so Appium skips its own launch/port-forward attempt.
+                    alwaysMatch["appium:webDriverAgentUrl"] = url
+                } else {
+                    alwaysMatch["appium:usePreinstalledWDA"] = true
+                    alwaysMatch["appium:updatedWDABundleId"] = "com.facebook.WebDriverAgentRunner"
+                    alwaysMatch["appium:wdaLaunchTimeout"] = 120000
+                    alwaysMatch["appium:wdaConnectionTimeout"] = 120000
+                    alwaysMatch["appium:xcodeOrgId"] = "JC8F4BYH2N"
+                    alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
+                }
             }
-            // Note: platformVersion is intentionally omitted for simulators — Appium detects it automatically
             let body: [String: Any] = ["capabilities": ["alwaysMatch": alwaysMatch]]
             let url = URL(string: "http://localhost:\(port)/session")!
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            req.timeoutInterval = 130  // Must exceed wdaLaunchTimeout/wdaConnectionTimeout (120s)
+            req.timeoutInterval = 30  // WDA is already running, session creation is fast
 
             // Perform the /session POST. Success carries a sessionId; failure
             // carries Appium's real error body, whose message often names the

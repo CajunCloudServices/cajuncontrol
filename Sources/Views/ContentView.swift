@@ -33,8 +33,9 @@ struct ContentView: View {
                            device: liveDevice,
                            wdaReady: model.selectedWDAReady,
                            wdaError: model.wdaError,
+                           wdaStatusMessage: model.wdaStatusMessage,
                            deviceConnectionState: model.deviceConnectionState,
-                           onCopyWDACommand: { model.copyWDAInstallCommand() },
+                           onCopyWDACommand: { },
                            onCopyReconnectCommand: {
                                NSPasteboard.general.clearContents()
                                NSPasteboard.general.setString("cajunctl reconnect", forType: .string)
@@ -43,14 +44,6 @@ struct ContentView: View {
                            tapX: $tapX,
                            tapY: $tapY)
                     .frame(minWidth: 250)
-                    .overlay {
-                        if model.wdaInstallBannerVisible {
-                            WDAInstallOverlay(
-                                onCopy: { model.copyWDAInstallCommand() },
-                                onDismiss: { model.dismissWDAInstallBanner() }
-                            )
-                        }
-                    }
                 
                 VStack(spacing: 0) {
                     // Server status bar
@@ -90,5 +83,10 @@ struct ContentView: View {
         .task {
             await model.start()
         }
+        .alert("Setup Required", isPresented: .constant(model.setupError != nil), actions: {
+            Button("OK") { model.setupError = nil }
+        }, message: {
+            Text(model.setupError ?? "")
+        })
     }
 }

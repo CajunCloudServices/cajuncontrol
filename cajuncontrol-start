@@ -1,0 +1,51 @@
+#!/bin/bash
+# Optional launcher: pre-warms WDA so the phone connects instantly on first click.
+# Not required — CajunControl handles everything automatically — but useful if you
+# want WDA ready before you open the app.
+
+WDA_PATH="$HOME/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent"
+TUNNEL_PORT=43000
+
+pkill -f "appium --port 4723" 2>/dev/null
+pkill -f "xcodebuild.*WebDriverAgent" 2>/dev/null
+
+# Start Appium
+appium --port 4723 --log-level warn &
+
+sleep 2
+
+# Pre-warm WDA for any device already registered in the tunnel registry
+TEAM_ID=$(python3 -c "
+import json,os
+try:
+    d=json.load(open(os.path.expanduser('~/.cajuncontrol/config.json')))
+    print(d.get('xcodeTeamId',''))
+except: pass
+" 2>/dev/null)
+
+if [ -n "$TEAM_ID" ] && [ -d "$WDA_PATH/WebDriverAgent.xcodeproj" ]; then
+    UDIDS=$(python3 -c "
+import urllib.request, json
+try:
+    data=json.loads(urllib.request.urlopen('http://localhost:$TUNNEL_PORT/remotexpc/tunnels',timeout=3).read())
+    for u in (data if isinstance(data,list) else []):
+        if isinstance(u,dict) and u.get('status')=='OK':
+            print(u['udid'])
+except: pass
+" 2>/dev/null)
+    for UDID in $UDIDS; do
+        echo "Pre-warming WDA for $UDID..."
+        nohup xcodebuild test-without-building \
+            -project "$WDA_PATH/WebDriverAgent.xcodeproj" \
+            -scheme WebDriverAgentRunner \
+            -destination "id=$UDID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Development" \
+            GCC_TREAT_WARNINGS_AS_ERRORS=0 \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            >/tmp/wda-$UDID.log 2>&1 &
+    done
+fi
+
+sleep 1
+open /Applications/CajunControl.app
