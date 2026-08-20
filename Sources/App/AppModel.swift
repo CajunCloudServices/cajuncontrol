@@ -60,6 +60,9 @@ enum DeviceConnectionState: Equatable {
         if let err = await AppiumManager.shared.ensureDependenciesOnce() {
             setupError = err
         }
+        // Start the RemoteXPC tunnel registry (no sudo needed — xcodebuild creates the
+        // device tunnel when it runs; the registry just tracks it so Appium can forward port 8100)
+        AppiumManager.shared.startTunnelRegistry()
         await AppiumManager.shared.ensureRunning()
         await controller.refresh()
         poller.onError = { [weak self] message in
