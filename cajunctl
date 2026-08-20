@@ -221,19 +221,21 @@ case "$CMD" in
                    echo "cajunctl reconnect: only needed for real devices" >&2
                    exit 0
                  fi
-                 # Check if an active session already exists for this device
-                 EXISTING=$(curl -sf http://localhost:4723/sessions 2>/dev/null | python3 -c "
+                 # Check if CajunControl already has an active WDA session for this device
+                 # (use our own HTTP API — Appium 3.x doesn't expose GET /sessions)
+                 CC_SESSIONS=$(curl -sf http://localhost:7070/status 2>/dev/null | python3 -c "
 import sys,json
-sessions=json.load(sys.stdin).get('value',[])
-for s in sessions:
-    caps=s.get('capabilities',{})
-    if caps.get('udid','') == '$TARGET':
-        print(s.get('id',''))
-        break
+d=json.load(sys.stdin)
+print(d.get('wda_sessions',0))
 " 2>/dev/null)
-                 if [ -n "$EXISTING" ]; then
-                   echo "Reusing existing session: $EXISTING" >&2
-                   echo "Done. Session active for $TARGET — use cajunctl commands normally." >&2
+                 WDA_READY=$(curl -sf "http://localhost:7070/devices/$TARGET/wda_status" 2>/dev/null | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+print('yes' if d.get('ready') else 'no')
+" 2>/dev/null)
+                 if [ "$WDA_READY" = "yes" ] || [ "${CC_SESSIONS:-0}" -gt 0 ] 2>/dev/null; then
+                   echo "Active session found — reusing (not creating a new one)." >&2
+                   echo "Done. Use cajunctl commands normally." >&2
                    exit 0
                  fi
                  echo "Creating new Appium session for $TARGET..." >&2
