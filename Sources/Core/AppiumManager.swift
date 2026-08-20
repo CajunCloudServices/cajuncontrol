@@ -11,6 +11,17 @@ final class AppiumManager: Sendable {
     // Ensures Node, Appium, and the xcuitest driver are present.
     // Installs silently in the background. Returns an error string if
     // something is missing that we can't install automatically.
+    // Shared task so callers can await completion without re-running the install
+    nonisolated(unsafe) private var depTask: Task<String?, Never>?
+
+    // Starts ensureDependencies() once and caches the result. Safe to call concurrently.
+    func ensureDependenciesOnce() async -> String? {
+        if let t = depTask { return await t.value }
+        let t = Task<String?, Never> { await self.ensureDependencies() }
+        depTask = t
+        return await t.value
+    }
+
     func ensureDependencies() async -> String? {
         // Get node — download it silently if not on the system
         let node: String
@@ -101,8 +112,11 @@ final class AppiumManager: Sendable {
             "-destination", "id=\(udid)",
             "-configuration", "Debug",
             "-derivedDataPath", "\(wdaPath)/build",
+            "-allowProvisioningUpdates",
             "DEVELOPMENT_TEAM=\(teamId)",
             "CODE_SIGN_STYLE=Automatic",
+            "GCC_TREAT_WARNINGS_AS_ERRORS=0",
+            "COMPILER_INDEX_STORE_ENABLE=NO",
             "build"
         ])
         guard result.exitCode == 0 else {

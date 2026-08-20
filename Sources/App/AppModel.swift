@@ -57,7 +57,7 @@ enum DeviceConnectionState: Equatable {
     
     func start() async {
         // Install Node/Appium/driver if missing, then start Appium
-        if let err = await AppiumManager.shared.ensureDependencies() {
+        if let err = await AppiumManager.shared.ensureDependenciesOnce() {
             setupError = err
         }
         await AppiumManager.shared.ensureRunning()
@@ -479,17 +479,26 @@ enum DeviceConnectionState: Equatable {
         }
     }
 
-    // Helper not approved yet — still install WDA (doesn't need the tunnel),
-    // then tell the user the one thing they need to do.
+    // Helper not approved yet — wait for deps, install WDA (doesn't need the tunnel),
+    // then open System Settings so user can approve the helper.
     private func autoInstallThenPromptHelper(device: SimDevice, wda: WDAController) async {
         guard let teamId = CajunControlConfig.shared.xcodeTeamId else {
-            reportWDAError("Go to System Settings → General → Login Items and allow CajunControl, then click the device again.")
+            SMAppService.openSystemSettingsLoginItems()
+            reportWDAError("Allow CajunControl in System Settings → Login Items, then click the device again.")
             return
         }
+        // Wait for Appium + WDA source to be ready before trying to build
+        wdaStatusMessage = "Setting up… (downloading tools, first time only)"
+        _ = await AppiumManager.shared.ensureDependenciesOnce()
+        await AppiumManager.shared.ensureRunning()
+
         wdaStatusMessage = "Installing WebDriverAgent on \(device.name)… (~2 min, once)"
-        _ = await AppiumManager.shared.installWDA(udid: device.udid, teamId: teamId)
+        if let err = await AppiumManager.shared.installWDA(udid: device.udid, teamId: teamId) {
+            wdaStatusMessage = nil
+            reportWDAError(err)
+            return
+        }
         wdaStatusMessage = nil
-        // Open System Settings to the Login Items page so the user can approve the helper
         SMAppService.openSystemSettingsLoginItems()
         reportWDAError("Almost there — allow CajunControl in System Settings → Login Items, then click the device again.")
     }
