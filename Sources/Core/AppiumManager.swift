@@ -129,17 +129,27 @@ final class AppiumManager: Sendable {
 
     // MARK: - WDA install
 
-    // In-flight WDA install tasks keyed by UDID — deduplicates concurrent clicks
+    // In-flight WDA install tasks keyed by UDID — deduplicates concurrent clicks.
+    // Guarded by wdaInstallLock via withLock helper (sync-only, never crossed with await).
     nonisolated(unsafe) private var wdaInstallTasks: [String: Task<String?, Never>] = [:]
+    private let wdaInstallLock = NSLock()
+
+    private func withInstallLock<T>(_ body: () -> T) -> T {
+        wdaInstallLock.lock(); defer { wdaInstallLock.unlock() }; return body()
+    }
 
     // Builds and installs WebDriverAgent on the given device.
     // Concurrent calls for the same UDID share the same task — no duplicate builds.
     func installWDA(udid: String, teamId: String) async -> String? {
-        if let t = wdaInstallTasks[udid] { return await t.value }
-        let t = Task<String?, Never> { await self.doInstallWDA(udid: udid, teamId: teamId) }
-        wdaInstallTasks[udid] = t
-        let result = await t.value
-        wdaInstallTasks.removeValue(forKey: udid)
+        // Check/create task under lock (sync, no await inside)
+        let task: Task<String?, Never> = withInstallLock {
+            if let t = wdaInstallTasks[udid] { return t }
+            let t = Task<String?, Never> { await self.doInstallWDA(udid: udid, teamId: teamId) }
+            wdaInstallTasks[udid] = t
+            return t
+        }
+        let result = await task.value
+        withInstallLock { wdaInstallTasks.removeValue(forKey: udid) }
         return result
     }
 

@@ -60,9 +60,8 @@ enum DeviceConnectionState: Equatable {
         if let err = await AppiumManager.shared.ensureDependenciesOnce() {
             setupError = err
         }
-        // Start the RemoteXPC tunnel registry (no sudo needed — xcodebuild creates the
-        // device tunnel when it runs; the registry just tracks it so Appium can forward port 8100)
-        AppiumManager.shared.startTunnelRegistry()
+        // Start the RemoteXPC tunnel registry off the main actor (has a sync semaphore wait)
+        Task.detached { AppiumManager.shared.startTunnelRegistry() }
         await AppiumManager.shared.ensureRunning()
         await controller.refresh()
         poller.onError = { [weak self] message in
@@ -400,13 +399,13 @@ enum DeviceConnectionState: Equatable {
                 let udid = device.udid
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
+                    defer { self.wdaConnectTask = nil }  // always nil after completion so retries work
                     do {
                         self.wdaStatusMessage = "Connecting to \(device.name)…"
                         _ = try await wda.ensureSession()
                         self.wdaStatusMessage = nil
-                        self.wdaError = nil  // clear any stale error shown during connect
+                        self.wdaError = nil
                     } catch WDAError.wdaNotInstalled {
-                        // WDA not installed — build and install it, then retry
                         await self.autoInstallAndConnect(device: device, wda: wda)
                     } catch {
                         self.wdaStatusMessage = nil
