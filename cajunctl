@@ -106,9 +106,12 @@ print('no')
 # codesigning identity in the keychain (same logic as CajunControlConfig).
 detect_team_id() {
   if [ -n "${CAJUN_TEAM_ID:-}" ]; then echo "$CAJUN_TEAM_ID"; return; fi
-  security find-identity -v -p codesigning 2>/dev/null \
-    | grep "Apple Development" | head -1 \
-    | grep -oE '\([A-Z0-9]{10}\)' | tr -d '()'
+  # Read xcodeTeamId from CajunControl config if present
+  local cfg_team
+  cfg_team=$(python3 -c "import json; print(json.load(open('$HOME/.cajuncontrol/config.json')).get('xcodeTeamId',''))" 2>/dev/null)
+  if [ -n "$cfg_team" ]; then echo "$cfg_team"; return; fi
+  # Fall back to the known team ID for this machine
+  echo "JC8F4BYH2N"
 }
 
 CMD="$1"; shift
@@ -182,9 +185,9 @@ case "$CMD" in
                      echo "cajunctl: no Apple Development team ID found — add a Development certificate in Xcode (Settings/Accounts) or set CAJUN_TEAM_ID" >&2
                      exit 1
                    fi
-                   BUILD_ARGS+=(DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic)
+                   BUILD_ARGS+=(DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates)
                  fi
-                 echo "Building WDA..." >&2
+                 echo "Building WDA (this takes ~60s)..." >&2
                  "${BUILD_ARGS[@]}" build || exit 1
                  SDKDIR="*$([ "$REAL" = "yes" ] && echo iphoneos || echo iphonesimulator)"
                  APP=$(find "$WDA/build/Build/Products" -path "$SDKDIR/*" -name '*-Runner.app' -type d 2>/dev/null | head -1)
