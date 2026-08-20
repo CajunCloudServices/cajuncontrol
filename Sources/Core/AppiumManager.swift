@@ -95,9 +95,25 @@ final class AppiumManager: Sendable {
         try? proc.run()
     }
 
+    nonisolated(unsafe) private var registryProcess: Process?
+
     // Start the RemoteXPC tunnel registry so Appium can forward port 8100 from real devices.
     // No sudo needed — the registry just stores tunnel info; xcodebuild creates the actual tunnel.
+    // Idempotent: only starts one registry process per app session.
     func startTunnelRegistry() {
+        if let p = registryProcess, p.isRunning { return }
+        // Also check if an external registry is already responding (sync check)
+        if let url = URL(string: "http://localhost:43000/remotexpc/tunnels") {
+            var req = URLRequest(url: url); req.timeoutInterval = 1
+            var found = false
+            let sema = DispatchSemaphore(value: 0)
+            URLSession.shared.dataTask(with: req) { _, r, _ in
+                found = (r as? HTTPURLResponse)?.statusCode == 200
+                sema.signal()
+            }.resume()
+            sema.wait()
+            if found { return }
+        }
         guard let node = findNode() else { return }
         let script = NSHomeDirectory() +
             "/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-ios-remotexpc/build/cli.js"
@@ -108,6 +124,7 @@ final class AppiumManager: Sendable {
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
         try? proc.run()
+        registryProcess = proc
     }
 
     // MARK: - WDA install

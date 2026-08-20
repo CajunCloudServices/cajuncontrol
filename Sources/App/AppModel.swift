@@ -481,10 +481,11 @@ enum DeviceConnectionState: Equatable {
             return
         }
         // WDA installed — now connect via Appium's xcodebuild path (single attempt, 5 min timeout)
-        wdaStatusMessage = "Starting WebDriverAgent on \(device.name)… (~60s, don't click away)"
+        wdaStatusMessage = "Starting WebDriverAgent on \(device.name)… (~60s)"
         do {
             _ = try await wda.ensureSession()
             wdaStatusMessage = nil
+            wdaError = nil  // clear any stale error from the install phase
         } catch {
             wdaStatusMessage = nil
             reportWDAError(error.localizedDescription)
