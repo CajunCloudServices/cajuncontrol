@@ -97,10 +97,21 @@ final class AppiumManager: Sendable {
 
     // MARK: - WDA install
 
+    // In-flight WDA install tasks keyed by UDID — deduplicates concurrent clicks
+    nonisolated(unsafe) private var wdaInstallTasks: [String: Task<String?, Never>] = [:]
+
     // Builds and installs WebDriverAgent on the given device.
-    // This is the programmatic equivalent of `cajunctl install-wda`.
-    // Returns nil on success, error string on failure.
+    // Concurrent calls for the same UDID share the same task — no duplicate builds.
     func installWDA(udid: String, teamId: String) async -> String? {
+        if let t = wdaInstallTasks[udid] { return await t.value }
+        let t = Task<String?, Never> { await self.doInstallWDA(udid: udid, teamId: teamId) }
+        wdaInstallTasks[udid] = t
+        let result = await t.value
+        wdaInstallTasks.removeValue(forKey: udid)
+        return result
+    }
+
+    private func doInstallWDA(udid: String, teamId: String) async -> String? {
         let wdaPath = NSHomeDirectory() +
             "/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent"
         guard FileManager.default.fileExists(atPath: "\(wdaPath)/WebDriverAgent.xcodeproj") else {

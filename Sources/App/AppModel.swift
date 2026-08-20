@@ -480,7 +480,7 @@ enum DeviceConnectionState: Equatable {
     }
 
     // Helper not approved yet — wait for deps, install WDA (doesn't need the tunnel),
-    // then open System Settings so user can approve the helper.
+    // open System Settings, then keep retrying the session until the helper is approved.
     private func autoInstallThenPromptHelper(device: SimDevice, wda: WDAController) async {
         guard let teamId = CajunControlConfig.shared.xcodeTeamId else {
             SMAppService.openSystemSettingsLoginItems()
@@ -488,7 +488,7 @@ enum DeviceConnectionState: Equatable {
             return
         }
         // Wait for Appium + WDA source to be ready before trying to build
-        wdaStatusMessage = "Setting up… (downloading tools, first time only)"
+        wdaStatusMessage = "Setting up… (first time only, may take a minute)"
         _ = await AppiumManager.shared.ensureDependenciesOnce()
         await AppiumManager.shared.ensureRunning()
 
@@ -498,9 +498,21 @@ enum DeviceConnectionState: Equatable {
             reportWDAError(err)
             return
         }
-        wdaStatusMessage = nil
+        // WDA installed — open System Settings for helper approval, then keep retrying
         SMAppService.openSystemSettingsLoginItems()
-        reportWDAError("Almost there — allow CajunControl in System Settings → Login Items, then click the device again.")
+        wdaStatusMessage = "Approve CajunControl in System Settings → Login Items, then connection will start automatically."
+        // Poll until helper is approved and session connects
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard TunnelHelperClient.isInstalled else { continue }
+            wdaStatusMessage = "Connecting to \(device.name)…"
+            do {
+                _ = try await wda.ensureSession()
+                wdaStatusMessage = nil
+                return
+            } catch { continue }
+        }
+        wdaStatusMessage = nil
     }
 
     func dismissWDAInstallBanner() { wdaInstallBannerVisible = false }
