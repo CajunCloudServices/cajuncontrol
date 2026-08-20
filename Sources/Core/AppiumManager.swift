@@ -117,21 +117,25 @@ final class AppiumManager: Sendable {
         guard FileManager.default.fileExists(atPath: "\(wdaPath)/WebDriverAgent.xcodeproj") else {
             return "WebDriverAgent source not found. Install Appium first."
         }
-        let result = await run("/usr/bin/xcodebuild", args: [
-            "-project", "\(wdaPath)/WebDriverAgent.xcodeproj",
-            "-scheme", "WebDriverAgentRunner",
-            "-destination", "id=\(udid)",
-            "-configuration", "Debug",
-            "-derivedDataPath", "\(wdaPath)/build",
-            "-allowProvisioningUpdates",
-            "DEVELOPMENT_TEAM=\(teamId)",
-            "CODE_SIGN_STYLE=Automatic",
-            "GCC_TREAT_WARNINGS_AS_ERRORS=0",
-            "COMPILER_INDEX_STORE_ENABLE=NO",
-            "build"
-        ])
-        guard result.exitCode == 0 else {
-            return "WDA build failed: \(result.output.suffix(500))"
+        // Reuse an existing build if one is present — avoids a slow rebuild and
+        // prevents hangs caused by -allowProvisioningUpdates polling Apple servers.
+        let prebuilt = "\(wdaPath)/build/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app"
+        if !FileManager.default.fileExists(atPath: prebuilt) {
+            let result = await run("/usr/bin/xcodebuild", args: [
+                "-project", "\(wdaPath)/WebDriverAgent.xcodeproj",
+                "-scheme", "WebDriverAgentRunner",
+                "-destination", "id=\(udid)",
+                "-configuration", "Debug",
+                "-derivedDataPath", "\(wdaPath)/build",
+                "DEVELOPMENT_TEAM=\(teamId)",
+                "CODE_SIGN_STYLE=Automatic",
+                "GCC_TREAT_WARNINGS_AS_ERRORS=0",
+                "COMPILER_INDEX_STORE_ENABLE=NO",
+                "build"
+            ])
+            guard result.exitCode == 0 else {
+                return "WDA build failed: \(result.output.suffix(500))"
+            }
         }
         // Find the .app in build products
         let productsDir = "\(wdaPath)/build/Build/Products"

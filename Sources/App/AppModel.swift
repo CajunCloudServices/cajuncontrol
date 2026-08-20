@@ -315,11 +315,17 @@ enum DeviceConnectionState: Equatable {
             let deviceCount = await self.controller.devices.count
             let bootedCount = await self.controller.devices.filter { $0.isBooted }.count
             let sessionCount = await self.wdaControllers.count
+            let teamId = CajunControlConfig.shared.xcodeTeamId ?? "NONE"
+            let wdaErr = await MainActor.run { self.wdaError ?? "none" }
+            let wdaStatus = await MainActor.run { self.wdaStatusMessage ?? "none" }
             return [
                 "appium_running": await AppiumManager.shared.isRespondingAsync(),
                 "devices_total": deviceCount,
                 "devices_booted": bootedCount,
-                "wda_sessions": sessionCount
+                "wda_sessions": sessionCount,
+                "xcodeTeamId": teamId,
+                "wdaError": wdaErr,
+                "wdaStatus": wdaStatus
             ]
         }
         server.wdaStatusHandler = { [weak self] udid in
@@ -387,16 +393,12 @@ enum DeviceConnectionState: Equatable {
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
                     do {
-                        self.wdaStatusMessage = "Connecting to \(device.name)…"
+                        self.wdaStatusMessage = "Connecting to \(device.name)… (may request admin password once)"
                         _ = try await wda.ensureSession()
                         self.wdaStatusMessage = nil
                     } catch WDAError.wdaNotInstalled {
+                        // WDA not installed — build and install it, then retry
                         await self.autoInstallAndConnect(device: device, wda: wda)
-                    } catch WDAError.realDevicePrecondition(let msg) where
-                            msg.contains("tunnel") || msg.contains("RemoteXPC") {
-                        // Tunnel not running (helper not approved yet).
-                        // Still install WDA so it's ready, then prompt user to approve.
-                        await self.autoInstallThenPromptHelper(device: device, wda: wda)
                     } catch {
                         self.wdaStatusMessage = nil
                         self.reportWDAError(error.localizedDescription)
@@ -463,20 +465,33 @@ enum DeviceConnectionState: Equatable {
             reportWDAError("Apple Developer team ID not found. Run `cajunctl install-wda` once to configure.")
             return
         }
-        wdaStatusMessage = "Installing WebDriverAgent on \(device.name)… (this takes ~2 minutes once)"
+        wdaStatusMessage = "Installing WebDriverAgent on \(device.name)… (first time only)"
         if let err = await AppiumManager.shared.installWDA(udid: device.udid, teamId: teamId) {
             wdaStatusMessage = nil
             reportWDAError(err)
             return
         }
-        wdaStatusMessage = "Connecting to \(device.name)…"
-        do {
-            _ = try await wda.ensureSession()
-            wdaStatusMessage = nil
-        } catch {
-            wdaStatusMessage = nil
-            reportWDAError(error.localizedDescription)
+        // WDA is installed — start xcodebuild test-without-building to boot its HTTP server
+        WDAController.launchWDAForUDID(udid: device.udid, teamId: teamId)
+        wdaStatusMessage = "Starting WebDriverAgent on \(device.name)… (~60s)"
+        // Wait for WDA HTTP server to come up via tunnel, then connect
+        var waited = 0
+        while waited < 120 {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            waited += 2
+            if Task.isCancelled { wdaStatusMessage = nil; return }
+            do {
+                _ = try await wda.ensureSession()
+                wdaStatusMessage = nil
+                return
+            } catch WDAError.wdaNotInstalled {
+                break  // still not installed somehow
+            } catch {
+                continue  // tunnel/WDA not ready yet, keep waiting
+            }
         }
+        wdaStatusMessage = nil
+        reportWDAError("Could not connect after \(waited)s. Check your iPhone is unlocked and try again.")
     }
 
     // Helper not approved yet — wait for deps, install WDA (doesn't need the tunnel),

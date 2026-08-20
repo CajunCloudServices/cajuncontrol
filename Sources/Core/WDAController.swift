@@ -135,6 +135,19 @@ actor WDAController {
         print("[WDAController] xcodebuild started for \(udid) (PID \(proc.processIdentifier))")
     }
 
+    // Public entry point for starting WDA via xcodebuild after install.
+    static func launchWDAForUDID(udid: String, teamId: String) {
+        launchWDAViaXcodebuild(udid: udid, teamId: teamId)
+    }
+
+    // Returns webDriverAgentUrl if the tunnel is up and WDA is already live, nil otherwise.
+    // Nil = fall back to Appium's xcodebuild strategy.
+    private static func resolveWDAUrlIfAvailable(udid: String) async -> String? {
+        guard let ipv6 = await resolveDeviceIPv6(udid: udid) else { return nil }
+        guard await wdaIsLive(ipv6: ipv6) else { return nil }
+        return "http://[\(ipv6)]:8100"
+    }
+
     // Ensures WDA is running on the device via its RemoteXPC tunnel IPv6 address.
     // Starts xcodebuild if WDA isn't already live. Returns the WDA base URL to use.
     // Uses the privileged helper (if installed) to create the tunnel automatically.
@@ -177,12 +190,23 @@ actor WDAController {
         let isSimulator = self.isSimulator
         let port = appiumPort
 
-        // For real devices, resolve WDA's URL through the RemoteXPC tunnel before
-        // handing off to Appium. This avoids Appium's broken localhost port-forwarding
-        // path and connects directly to the device's IPv6 address on port 8100.
+        // Try to use tunnel (fast path). If not up, start tunnel via osascript admin dialog,
+        // then use webDriverAgentUrl. This avoids xcodebuild reinstalling WDA every session.
         let wdaURL: String?
-        if !isSimulator, let teamId = CajunControlConfig.shared.xcodeTeamId {
-            wdaURL = try await ensureWDALive(udid: udid, teamId: teamId)
+        let teamId = CajunControlConfig.shared.xcodeTeamId ?? "JC8F4BYH2N"
+        if !isSimulator {
+            // Try to start tunnel if not already running (shows macOS admin dialog once)
+            if await TunnelHelperClient.resolveIPv6(udid: udid) == nil {
+                try? await TunnelHelperClient.startTunnel(udid: udid)
+                // Wait up to 10s for tunnel to come up
+                var waited = 0
+                while waited < 10, await TunnelHelperClient.resolveIPv6(udid: udid) == nil {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    waited += 1
+                }
+            }
+            // If tunnel is live and WDA is running, use direct webDriverAgentUrl (no reinstall)
+            wdaURL = await Self.resolveWDAUrlIfAvailable(udid: udid)
         } else {
             wdaURL = nil
         }
@@ -197,15 +221,16 @@ actor WDAController {
             ]
             if !isSimulator {
                 if let url = wdaURL {
-                    // WDA is already running — point Appium straight at it.
-                    // No usePreinstalledWDA so Appium skips its own launch/port-forward attempt.
+                    // Tunnel is up and WDA is already running — connect directly, no reinstall
                     alwaysMatch["appium:webDriverAgentUrl"] = url
                 } else {
+                    // Tunnel not up yet — use usePreinstalledWDA (devicectl launch, no xcodebuild)
+                    // This avoids the reinstall-on-every-session loop from xcodebuild
                     alwaysMatch["appium:usePreinstalledWDA"] = true
                     alwaysMatch["appium:updatedWDABundleId"] = "com.facebook.WebDriverAgentRunner"
                     alwaysMatch["appium:wdaLaunchTimeout"] = 120000
                     alwaysMatch["appium:wdaConnectionTimeout"] = 120000
-                    alwaysMatch["appium:xcodeOrgId"] = "JC8F4BYH2N"
+                    alwaysMatch["appium:xcodeOrgId"] = teamId
                     alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
                 }
             }
@@ -215,7 +240,7 @@ actor WDAController {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            req.timeoutInterval = 30  // WDA is already running, session creation is fast
+            req.timeoutInterval = 160
 
             // Perform the /session POST. Success carries a sessionId; failure
             // carries Appium's real error body, whose message often names the

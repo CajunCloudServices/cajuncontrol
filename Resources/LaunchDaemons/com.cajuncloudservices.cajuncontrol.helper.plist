@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.cajuncloudservices.cajuncontrolhelper</string>
+    <string>com.cajuncloudservices.cajuncontrol.helper</string>
     <key>BundleProgram</key>
-    <string>Contents/Library/LaunchDaemons/com.cajuncloudservices.cajuncontrolhelper</string>
+    <string>Contents/Library/LaunchDaemons/com.cajuncloudservices.cajuncontrol.helper</string>
     <key>MachServices</key>
     <dict>
-        <key>com.cajuncloudservices.cajuncontrolhelper</key>
+        <key>com.cajuncloudservices.cajuncontrol.helper</key>
         <true/>
     </dict>
 </dict>

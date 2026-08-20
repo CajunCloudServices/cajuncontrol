@@ -63,6 +63,7 @@
 		EC8B8430FD5EDB163F760656 /* CajunControlHelper */ = {isa = PBXFileReference; includeInIndex = 0; path = CajunControlHelper; sourceTree = BUILT_PRODUCTS_DIR; };
 		ECC168BFE977F54C6C71DB47 /* SimulatorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorController.swift; sourceTree = "<group>"; };
 		ECEE99D8A1DB83C39FE15084 /* AppiumManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppiumManager.swift; sourceTree = "<group>"; };
+		F0B21D4E1553A0B4912BEC67 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -92,6 +93,7 @@
 		294CC43A88B9EF90A417A4F8 /* Helper */ = {
 			isa = PBXGroup;
 			children = (
+				F0B21D4E1553A0B4912BEC67 /* Info.plist */,
 				4B653B9B497E60F0BEFEB5EA /* main.swift */,
 			);
 			name = Helper;
@@ -283,18 +285,18 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/com.cajuncloudservices.cajuncontrolhelper",
-				"$(SRCROOT)/Resources/LaunchDaemons/com.cajuncloudservices.cajuncontrolhelper.plist",
+				"$(BUILT_PRODUCTS_DIR)/com.cajuncloudservices.cajuncontrol.helper",
+				"$(SRCROOT)/Resources/LaunchDaemons/com.cajuncloudservices.cajuncontrol.helper.plist",
 			);
 			name = "Install Helper into LaunchDaemons";
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/Contents/Library/LaunchDaemons/com.cajuncloudservices.cajuncontrolhelper",
+				"$(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/Contents/Library/LaunchDaemons/com.cajuncloudservices.cajuncontrol.helper",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "DEST=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Library/LaunchDaemons\"\nmkdir -p \"$DEST\"\nHELPER=\"${BUILT_PRODUCTS_DIR}/com.cajuncloudservices.cajuncontrolhelper\"\nif [ -f \"$HELPER\" ]; then\n  cp \"$HELPER\" \"$DEST/\"\nfi\nPLIST=\"${SRCROOT}/Resources/LaunchDaemons/com.cajuncloudservices.cajuncontrolhelper.plist\"\nif [ -f \"$PLIST\" ]; then\n  cp \"$PLIST\" \"$DEST/\"\nfi\n";
+			shellScript = "DEST=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Library/LaunchDaemons\"\nmkdir -p \"$DEST\"\nHELPER=\"${BUILT_PRODUCTS_DIR}/com.cajuncloudservices.cajuncontrol.helper\"\nif [ -f \"$HELPER\" ]; then\n  cp \"$HELPER\" \"$DEST/\"\nfi\nPLIST=\"${SRCROOT}/Resources/LaunchDaemons/com.cajuncloudservices.cajuncontrol.helper.plist\"\nif [ -f \"$PLIST\" ]; then\n  cp \"$PLIST\" \"$DEST/\"\nfi\n# Re-sign the helper inside the bundle so the app bundle signature covers it correctly\ncodesign -f -s \"Apple Development\" \\\n  --identifier \"com.cajuncloudservices.cajuncontrol.helper\" \\\n  --options runtime \\\n  --timestamp=none \\\n  \"$DEST/com.cajuncloudservices.cajuncontrol.helper\" 2>/dev/null || true\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -355,7 +357,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.cajun.CajunControl;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cajuncloudservices.cajuncontrol;
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -431,7 +433,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.cajun.CajunControl;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cajuncloudservices.cajuncontrol;
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -443,15 +445,17 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
 				DEVELOPMENT_TEAM = JC8F4BYH2N;
 				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Sources/Helper/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.cajun.CajunControlHelper;
-				PRODUCT_NAME = com.cajuncloudservices.cajuncontrolhelper;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cajuncloudservices.cajuncontrol.helper;
+				PRODUCT_NAME = com.cajuncloudservices.cajuncontrol.helper;
 				SDKROOT = macosx;
 				SKIP_INSTALL = NO;
 				SWIFT_VERSION = 6.0;
@@ -465,15 +469,17 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
 				DEVELOPMENT_TEAM = JC8F4BYH2N;
 				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Sources/Helper/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.cajun.CajunControlHelper;
-				PRODUCT_NAME = com.cajuncloudservices.cajuncontrolhelper;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cajuncloudservices.cajuncontrol.helper;
+				PRODUCT_NAME = com.cajuncloudservices.cajuncontrol.helper;
 				SDKROOT = macosx;
 				SKIP_INSTALL = NO;
 				SWIFT_VERSION = 6.0;

@@ -2,9 +2,9 @@ import Foundation
 import Security
 
 // Runs as root via LaunchDaemon. Listens on the Mach service
-// "com.cajuncloudservices.cajuncontrolhelper" and manages per-device tunnel processes.
+// "com.cajuncloudservices.cajuncontrol.helper" and manages per-device tunnel processes.
 
-private let machServiceName = "com.cajuncloudservices.cajuncontrolhelper"
+private let machServiceName = "com.cajuncloudservices.cajuncontrol.helper"
 
 final class TunnelHelper: NSObject, CajunTunnelHelperProtocol, NSXPCListenerDelegate {
     // Tunnel processes keyed by UDID
