@@ -372,7 +372,12 @@ enum DeviceConnectionState: Equatable {
             Task { await prevController?.deleteSession() }
             wdaControllers.removeValue(forKey: prev.udid)
         }
-        // Cancel any in-flight WDA launch/session task for a previous device
+        // If already connecting to this same real device, don't restart — let it finish.
+        // Restarting spawns a second xcodebuild which causes the reinstall loop.
+        if let prev = selectedDevice, prev.udid == device.udid,
+           !device.isSimulator, wdaConnectTask != nil {
+            return
+        }
         wdaConnectTask?.cancel()
         wdaConnectTask = nil
         lastWDASessionError = nil
@@ -393,9 +398,10 @@ enum DeviceConnectionState: Equatable {
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
                     do {
-                        self.wdaStatusMessage = "Connecting to \(device.name)… (may request admin password once)"
+                        self.wdaStatusMessage = "Connecting to \(device.name)…"
                         _ = try await wda.ensureSession()
                         self.wdaStatusMessage = nil
+                        self.wdaError = nil  // clear any stale error shown during connect
                     } catch WDAError.wdaNotInstalled {
                         // WDA not installed — build and install it, then retry
                         await self.autoInstallAndConnect(device: device, wda: wda)
@@ -471,27 +477,15 @@ enum DeviceConnectionState: Equatable {
             reportWDAError(err)
             return
         }
-        // WDA is installed — start xcodebuild test-without-building to boot its HTTP server
-        WDAController.launchWDAForUDID(udid: device.udid, teamId: teamId)
-        wdaStatusMessage = "Starting WebDriverAgent on \(device.name)… (~60s)"
-        // Wait for WDA HTTP server to come up via tunnel, then connect
-        var waited = 0
-        while waited < 120 {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            waited += 2
-            if Task.isCancelled { wdaStatusMessage = nil; return }
-            do {
-                _ = try await wda.ensureSession()
-                wdaStatusMessage = nil
-                return
-            } catch WDAError.wdaNotInstalled {
-                break  // still not installed somehow
-            } catch {
-                continue  // tunnel/WDA not ready yet, keep waiting
-            }
+        // WDA installed — now connect via Appium's xcodebuild path (single attempt, 5 min timeout)
+        wdaStatusMessage = "Starting WebDriverAgent on \(device.name)… (~60s, don't click away)"
+        do {
+            _ = try await wda.ensureSession()
+            wdaStatusMessage = nil
+        } catch {
+            wdaStatusMessage = nil
+            reportWDAError(error.localizedDescription)
         }
-        wdaStatusMessage = nil
-        reportWDAError("Could not connect after \(waited)s. Check your iPhone is unlocked and try again.")
     }
 
     // Helper not approved yet — wait for deps, install WDA (doesn't need the tunnel),

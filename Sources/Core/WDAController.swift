@@ -45,30 +45,19 @@ actor WDAController {
         // Create new session in a background task so the UI is never blocked on
         // Appium. If the first attempt fails, retry once after 5s to self-heal
         // transient Appium/device hiccups, then surface the error.
-        var lastError: Error = WDAError.sessionFailed
-        for attempt in 1...2 {
-            do {
-                let sid = try await createSession()
-                print("[WDAController] WDA session created for \(udid) (attempt \(attempt)/2): \(sid)")
-                sessionId = sid
-                lastLivenessCheck = Date()
-                return sid
-            } catch WDAError.wdaNotInstalled(let reason) {
-                // WDA isn't installed on the device — this failure is
-                // deterministic, so retrying can't fix it. Fail fast so the
-                // caller surfaces the install prompt instead of a doomed retry.
-                print("[WDAController] WDA not installed for \(udid): \(reason)")
-                throw WDAError.wdaNotInstalled(reason)
-            } catch {
-                print("[WDAController] WDA session creation failed for \(udid) (attempt \(attempt)/2): \(error.localizedDescription)")
-                lastError = error
-                if attempt == 1 {
-                    print("[WDAController] WDA session creation for \(udid) failed — retrying in 5s")
-                    try await Task.sleep(nanoseconds: 5_000_000_000)
-                }
-            }
+        // Single attempt — Appium's 5-minute wdaLaunchTimeout handles the wait internally.
+        // Multiple attempts spawn duplicate xcodebuild processes causing reinstall loops.
+        do {
+            let sid = try await createSession()
+            print("[WDAController] WDA session created for \(udid): \(sid)")
+            sessionId = sid
+            lastLivenessCheck = Date()
+            return sid
+        } catch WDAError.wdaNotInstalled(let reason) {
+            throw WDAError.wdaNotInstalled(reason)
+        } catch {
+            throw error
         }
-        throw lastError
     }
 
     // Performs the Appium POST /session call on a background task (Task.detached)
@@ -224,12 +213,12 @@ actor WDAController {
                     // Tunnel is up and WDA is already running — connect directly, no reinstall
                     alwaysMatch["appium:webDriverAgentUrl"] = url
                 } else {
-                    // Tunnel not up yet — use usePreinstalledWDA (devicectl launch, no xcodebuild)
-                    // This avoids the reinstall-on-every-session loop from xcodebuild
-                    alwaysMatch["appium:usePreinstalledWDA"] = true
+                    // No tunnel — let Appium run xcodebuild test-without-building which
+                    // handles RemoteXPC port forwarding internally. Single session, long timeout.
+                    alwaysMatch["appium:usePrebuiltWDA"] = true
                     alwaysMatch["appium:updatedWDABundleId"] = "com.facebook.WebDriverAgentRunner"
-                    alwaysMatch["appium:wdaLaunchTimeout"] = 120000
-                    alwaysMatch["appium:wdaConnectionTimeout"] = 120000
+                    alwaysMatch["appium:wdaLaunchTimeout"] = 300000
+                    alwaysMatch["appium:wdaConnectionTimeout"] = 300000
                     alwaysMatch["appium:xcodeOrgId"] = teamId
                     alwaysMatch["appium:xcodeSigningId"] = "Apple Development"
                 }

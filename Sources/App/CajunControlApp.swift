@@ -4,9 +4,13 @@ import AppKit
 @main
 struct CajunControlApp: App {
     init() {
-        // Register the privileged helper at launch so tunnel creation requires no sudo.
-        // First run opens System Settings → Login Items for one-time user approval.
         TunnelHelperClient.register()
+        // Kill any leftover xcodebuild/WDA processes from previous sessions
+        // so port 8100 is free when Appium tries to use it.
+        let kill = Process()
+        kill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        kill.arguments = ["-f", "xcodebuild.*WebDriverAgent"]
+        try? kill.run()
     }
 
     var body: some Scene {
