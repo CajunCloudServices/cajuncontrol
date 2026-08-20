@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Observation
+import ServiceManagement
 
 enum DeviceConnectionState: Equatable {
     case idle
@@ -390,8 +391,12 @@ enum DeviceConnectionState: Equatable {
                         _ = try await wda.ensureSession()
                         self.wdaStatusMessage = nil
                     } catch WDAError.wdaNotInstalled {
-                        // WDA missing — install it automatically, then retry
                         await self.autoInstallAndConnect(device: device, wda: wda)
+                    } catch WDAError.realDevicePrecondition(let msg) where
+                            msg.contains("tunnel") || msg.contains("RemoteXPC") {
+                        // Tunnel not running (helper not approved yet).
+                        // Still install WDA so it's ready, then prompt user to approve.
+                        await self.autoInstallThenPromptHelper(device: device, wda: wda)
                     } catch {
                         self.wdaStatusMessage = nil
                         self.reportWDAError(error.localizedDescription)
@@ -472,6 +477,21 @@ enum DeviceConnectionState: Equatable {
             wdaStatusMessage = nil
             reportWDAError(error.localizedDescription)
         }
+    }
+
+    // Helper not approved yet — still install WDA (doesn't need the tunnel),
+    // then tell the user the one thing they need to do.
+    private func autoInstallThenPromptHelper(device: SimDevice, wda: WDAController) async {
+        guard let teamId = CajunControlConfig.shared.xcodeTeamId else {
+            reportWDAError("Go to System Settings → General → Login Items and allow CajunControl, then click the device again.")
+            return
+        }
+        wdaStatusMessage = "Installing WebDriverAgent on \(device.name)… (~2 min, once)"
+        _ = await AppiumManager.shared.installWDA(udid: device.udid, teamId: teamId)
+        wdaStatusMessage = nil
+        // Open System Settings to the Login Items page so the user can approve the helper
+        SMAppService.openSystemSettingsLoginItems()
+        reportWDAError("Almost there — allow CajunControl in System Settings → Login Items, then click the device again.")
     }
 
     func dismissWDAInstallBanner() { wdaInstallBannerVisible = false }

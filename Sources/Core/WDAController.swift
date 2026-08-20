@@ -318,8 +318,9 @@ actor WDAController {
             let hw    = dev["hardwareProperties"] as? [String: Any] ?? [:]
             guard let devUDID = hw["udid"] as? String, devUDID == udid else { continue }
             let pairingState = conn["pairingState"] as? String ?? ""
-            let tunnelState  = conn["tunnelState"]  as? String ?? ""
-            if pairingState == "paired" && tunnelState != "disconnected" && tunnelState != "unavailable" {
+            // Accept any paired device regardless of tunnelState — "unavailable" just means
+            // the RemoteXPC tunnel hasn't been created yet, not that the device is disconnected.
+            if pairingState == "paired" {
                 return true
             }
         }
