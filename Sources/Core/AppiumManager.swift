@@ -95,61 +95,19 @@ final class AppiumManager: Sendable {
         try? proc.run()
     }
 
-    nonisolated(unsafe) private var registryProcess: Process?
-
-    // Start the RemoteXPC tunnel registry so Appium can forward port 8100 from real devices.
-    // No sudo needed — the registry just stores tunnel info; xcodebuild creates the actual tunnel.
-    // Idempotent: only starts one registry process per app session.
-    func startTunnelRegistry() {
-        if let p = registryProcess, p.isRunning { return }
-        // Also check if an external registry is already responding (sync check)
-        if let url = URL(string: "http://localhost:43000/remotexpc/tunnels") {
-            var req = URLRequest(url: url); req.timeoutInterval = 1
-            var found = false
-            let sema = DispatchSemaphore(value: 0)
-            URLSession.shared.dataTask(with: req) { _, r, _ in
-                found = (r as? HTTPURLResponse)?.statusCode == 200
-                sema.signal()
-            }.resume()
-            sema.wait()
-            if found { return }
-        }
-        guard let node = findNode() else { return }
-        let script = NSHomeDirectory() +
-            "/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-ios-remotexpc/build/cli.js"
-        guard FileManager.default.fileExists(atPath: script) else { return }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: node)
-        proc.arguments = [script, "start-registry", "--port", "43000"]
-        proc.standardOutput = FileHandle.nullDevice
-        proc.standardError = FileHandle.nullDevice
-        try? proc.run()
-        registryProcess = proc
-    }
-
     // MARK: - WDA install
 
-    // In-flight WDA install tasks keyed by UDID — deduplicates concurrent clicks.
-    // Guarded by wdaInstallLock via withLock helper (sync-only, never crossed with await).
+    // In-flight WDA install tasks keyed by UDID — deduplicates concurrent clicks
     nonisolated(unsafe) private var wdaInstallTasks: [String: Task<String?, Never>] = [:]
-    private let wdaInstallLock = NSLock()
-
-    private func withInstallLock<T>(_ body: () -> T) -> T {
-        wdaInstallLock.lock(); defer { wdaInstallLock.unlock() }; return body()
-    }
 
     // Builds and installs WebDriverAgent on the given device.
     // Concurrent calls for the same UDID share the same task — no duplicate builds.
     func installWDA(udid: String, teamId: String) async -> String? {
-        // Check/create task under lock (sync, no await inside)
-        let task: Task<String?, Never> = withInstallLock {
-            if let t = wdaInstallTasks[udid] { return t }
-            let t = Task<String?, Never> { await self.doInstallWDA(udid: udid, teamId: teamId) }
-            wdaInstallTasks[udid] = t
-            return t
-        }
-        let result = await task.value
-        withInstallLock { wdaInstallTasks.removeValue(forKey: udid) }
+        if let t = wdaInstallTasks[udid] { return await t.value }
+        let t = Task<String?, Never> { await self.doInstallWDA(udid: udid, teamId: teamId) }
+        wdaInstallTasks[udid] = t
+        let result = await t.value
+        wdaInstallTasks.removeValue(forKey: udid)
         return result
     }
 

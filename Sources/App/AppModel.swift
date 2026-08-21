@@ -60,8 +60,6 @@ enum DeviceConnectionState: Equatable {
         if let err = await AppiumManager.shared.ensureDependenciesOnce() {
             setupError = err
         }
-        // Start the RemoteXPC tunnel registry off the main actor (has a sync semaphore wait)
-        Task.detached { AppiumManager.shared.startTunnelRegistry() }
         await AppiumManager.shared.ensureRunning()
         await controller.refresh()
         poller.onError = { [weak self] message in
@@ -399,13 +397,13 @@ enum DeviceConnectionState: Equatable {
                 let udid = device.udid
                 let wda = wdaController(for: udid)
                 wdaConnectTask = Task {
-                    defer { self.wdaConnectTask = nil }  // always nil after completion so retries work
                     do {
                         self.wdaStatusMessage = "Connecting to \(device.name)…"
                         _ = try await wda.ensureSession()
                         self.wdaStatusMessage = nil
-                        self.wdaError = nil
+                        self.wdaError = nil  // clear any stale error shown during connect
                     } catch WDAError.wdaNotInstalled {
+                        // WDA not installed — build and install it, then retry
                         await self.autoInstallAndConnect(device: device, wda: wda)
                     } catch {
                         self.wdaStatusMessage = nil
@@ -480,11 +478,10 @@ enum DeviceConnectionState: Equatable {
             return
         }
         // WDA installed — now connect via Appium's xcodebuild path (single attempt, 5 min timeout)
-        wdaStatusMessage = "Starting WebDriverAgent on \(device.name)… (~60s)"
+        wdaStatusMessage = "Starting WebDriverAgent on \(device.name)… (~60s, don't click away)"
         do {
             _ = try await wda.ensureSession()
             wdaStatusMessage = nil
-            wdaError = nil  // clear any stale error from the install phase
         } catch {
             wdaStatusMessage = nil
             reportWDAError(error.localizedDescription)

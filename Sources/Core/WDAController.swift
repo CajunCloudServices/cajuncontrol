@@ -10,7 +10,7 @@ actor WDAController {
     // Public read-only: true only if a session ID is cached (may still be alive or dead)
     var hasSessionId: Bool { sessionId != nil }
     private var lastLivenessCheck: Date?
-    private let livenessCheckInterval: TimeInterval = 5.0
+    private let livenessCheckInterval: TimeInterval = 1.0  // check every 1s to catch session kills quickly
     private let udid: String
     private let isSimulator: Bool
     // The OS version for this device (unused after direct-port removal, kept for init compat)
