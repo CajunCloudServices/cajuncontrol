@@ -64,16 +64,25 @@ guide                       This reference
 
 ## Troubleshooting
 
-**"Failed to create session"** or **"Session error: port 8100 occupied"**:
+### WDA uninstalled / automation stopped
 ```bash
-cajunctl reconnect   # clears port conflicts automatically
+cajunctl install-wda          # reinstalls WDA on device (~2 min)
+cajunctl screenshot           # verify — takes 60-90s first connect
 ```
 
-**Real device: first connect takes 60-90 seconds** — WDA boots via xcodebuild. Wait for it.
-
-**WDA won't start after reconnect**:
+### "Failed to create session" or port conflict
 ```bash
-cajunctl install-wda   # rebuilds WDA (~3 min)
+cajunctl reconnect            # auto-clears port 8100, creates fresh session
+```
+If reconnect still fails, check the actual error — cajunctl prints it now.
+
+### Real device first connect is slow (60-90s)
+Normal. xcodebuild boots WDA. Don't give up — wait for it.
+
+### Complete reset from scratch
+```bash
+cajunctl install-wda          # rebuild + reinstall WDA
+cajunctl screenshot           # confirm live (~60-90s)
 ```
 
 ## Session persistence
