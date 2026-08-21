@@ -129,6 +129,17 @@ actor WDAController {
         launchWDAViaXcodebuild(udid: udid, teamId: teamId)
     }
 
+    // Persist the working WDA URL so the next session skips xcodebuild entirely.
+    static func saveCachedWDAUrl(udid: String, url: String) {
+        let path = NSHomeDirectory() + "/.cajuncontrol/wda_url_\(udid).txt"
+        try? url.write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    static func loadCachedWDAUrl(udid: String) -> String? {
+        let path = NSHomeDirectory() + "/.cajuncontrol/wda_url_\(udid).txt"
+        return try? String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // Returns webDriverAgentUrl if the tunnel is up and WDA is already live, nil otherwise.
     // Nil = fall back to Appium's xcodebuild strategy.
     private static func resolveWDAUrlIfAvailable(udid: String) async -> String? {
@@ -184,21 +195,20 @@ actor WDAController {
         let wdaURL: String?
         let teamId = CajunControlConfig.shared.xcodeTeamId ?? "JC8F4BYH2N"
         if !isSimulator {
-            // Fast reconnect: if WDA is still alive at the known IPv6, skip xcodebuild entirely.
-            // This handles session drops where xcodebuild is still running but the Appium session died.
-            let ipv6 = await TunnelHelperClient.resolveIPv6(udid: udid)
-            if let ip = ipv6, await Self.wdaIsLive(ipv6: ip) {
-                wdaURL = "http://[\(ip)]:8100"
-            } else {
-                // Tunnel not running or WDA dead — try to bring tunnel up via osascript
-                if ipv6 == nil {
-                    try? await TunnelHelperClient.startTunnel(udid: udid)
-                    var waited = 0
-                    while waited < 10, await TunnelHelperClient.resolveIPv6(udid: udid) == nil {
-                        try? await Task.sleep(nanoseconds: 1_000_000_000); waited += 1
-                    }
-                }
-                wdaURL = await Self.resolveWDAUrlIfAvailable(udid: udid)
+            // 1. Try the last known working URL (persisted to disk) — instant if WDA still alive
+            if let cached = Self.loadCachedWDAUrl(udid: udid),
+               await Self.wdaIsLive(ipv6: String(cached.dropFirst(8).dropLast(5))) {
+                wdaURL = cached
+            }
+            // 2. Try tunnel registry
+            else if let ipv6 = await TunnelHelperClient.resolveIPv6(udid: udid),
+                    await Self.wdaIsLive(ipv6: ipv6) {
+                wdaURL = "http://[\(ipv6)]:8100"
+                Self.saveCachedWDAUrl(udid: udid, url: "http://[\(ipv6)]:8100")
+            }
+            // 3. Fall back to xcodebuild (slow — WDA not running)
+            else {
+                wdaURL = nil
             }
         } else {
             wdaURL = nil
@@ -251,6 +261,13 @@ actor WDAController {
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let value = json?["value"] as? [String: Any]
             if let sid = value?["sessionId"] as? String {
+                // If Appium used xcodebuild (usePrebuiltWDA), save the WDA URL from caps
+                // so the next session can skip xcodebuild entirely.
+                if !isSimulator, wdaURL == nil,
+                   let caps = value?["capabilities"] as? [String: Any],
+                   let wdaUrlFromCaps = caps["webDriverAgentUrl"] as? String {
+                    WDAController.saveCachedWDAUrl(udid: udid, url: wdaUrlFromCaps)
+                }
                 return sid
             }
             let reason = Self.appiumErrorMessage(from: data)

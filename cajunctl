@@ -233,9 +233,8 @@ import sys,json
 d=json.load(sys.stdin)
 print('yes' if d.get('ready') else 'no')
 " 2>/dev/null)
-                 if [ "$WDA_READY" = "yes" ] || [ "${CC_SESSIONS:-0}" -gt 0 ] 2>/dev/null; then
-                   echo "Active session found — reusing (not creating a new one)." >&2
-                   echo "Done. Use cajunctl commands normally." >&2
+                 if [ "$WDA_READY" = "yes" ]; then
+                   echo "Active session found — reusing." >&2
                    exit 0
                  fi
                  echo "Creating new Appium session for $TARGET..." >&2
