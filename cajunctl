@@ -109,7 +109,7 @@ create_session() {
     caps="{\"platformName\":\"iOS\",\"appium:automationName\":\"XCUITest\",\"appium:udid\":\"$udid\",\"appium:noReset\":true,\"appium:shouldWaitForQuiescence\":false,\"appium:usePrebuiltWDA\":true,\"appium:wdaLaunchTimeout\":300000,\"appium:wdaConnectionTimeout\":300000,\"appium:xcodeOrgId\":\"$TEAM_ID\",\"appium:xcodeSigningId\":\"Apple Development\"}"
   fi
   local result
-  result=$(curl -sf -X POST "$APPIUM_BASE/session" \
+  result=$(curl -sf --max-time 360 -X POST "$APPIUM_BASE/session" \
     -H 'Content-Type: application/json' \
     -d "{\"capabilities\":{\"alwaysMatch\":$caps}}" 2>/dev/null)
   echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('sessionId',''))" 2>/dev/null || echo ""
