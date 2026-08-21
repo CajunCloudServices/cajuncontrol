@@ -112,7 +112,19 @@ create_session() {
   result=$(curl -sf --max-time 360 -X POST "$APPIUM_BASE/session" \
     -H 'Content-Type: application/json' \
     -d "{\"capabilities\":{\"alwaysMatch\":$caps}}" 2>/dev/null)
-  echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('sessionId',''))" 2>/dev/null || echo ""
+  local sid err
+  sid=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('sessionId',''))" 2>/dev/null || echo "")
+  if [ -z "$sid" ]; then
+    err=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('message','unknown error')[:200])" 2>/dev/null || echo "no response from Appium")
+    echo "Session error: $err" >&2
+    # Auto-fix common port conflict
+    if echo "$err" | grep -q '8100'; then
+      echo "Clearing port 8100..." >&2
+      lsof -ti:8100 | xargs kill -9 2>/dev/null || true
+      sleep 1
+    fi
+  fi
+  echo "$sid"
 }
 
 get_or_create_session() {
