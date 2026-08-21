@@ -4,7 +4,7 @@
 # Usage: cajunctl <cmd> [args]
 # CAJUN_DEVICE=<udid>  target a specific device
 
-set -euo pipefail
+set -o pipefail  # no -e: curl returning non-zero on Appium errors would kill script
 
 APPIUM_PORT=4723
 APPIUM_BASE="http://localhost:$APPIUM_PORT"
@@ -112,7 +112,7 @@ create_session() {
   result=$(curl -sf -X POST "$APPIUM_BASE/session" \
     -H 'Content-Type: application/json' \
     -d "{\"capabilities\":{\"alwaysMatch\":$caps}}" 2>/dev/null)
-  python3 -c "import json,sys; d=json.loads('$result'); v=d.get('value',{}); print(v.get('sessionId',''))" 2>/dev/null || echo ""
+  echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('sessionId',''))" 2>/dev/null || echo ""
 }
 
 get_or_create_session() {
@@ -140,7 +140,8 @@ appium_get() {
 }
 
 appium_post() {
-  local sid="$1" path="$2" body="${3:-{}}"
+  local sid="$1" path="$2" body
+  body="${3:-}"; [ -z "$body" ] && body='{}'
   curl -sf -X POST "$APPIUM_BASE/session/$sid/$path" \
     -H 'Content-Type: application/json' -d "$body" 2>/dev/null
 }
@@ -256,7 +257,7 @@ case "$CMD" in
     TEXT="$1"
     PRED="label CONTAINS[c] '$(echo "$TEXT" | sed "s/'/\\\\'/g")' OR name CONTAINS[c] '$(echo "$TEXT" | sed "s/'/\\\\'/g")'"
     R=$(appium_post "$SID" "element" "{\"using\":\"-ios predicate string\",\"value\":\"$PRED\"}")
-    EID=$(python3 -c "import json,sys; d=json.loads('$R'); v=d.get('value',{}); print(v.get('ELEMENT',v.get('element-6066-11e4-a52e-4f735466cecf','')))" 2>/dev/null)
+    EID=$(echo "$R" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('ELEMENT',v.get('element-6066-11e4-a52e-4f735466cecf','')))" 2>/dev/null)
     if [ -z "$EID" ]; then echo '{"found":false}'; exit 0; fi
     RR=$(appium_get "$SID" "element/$EID/rect")
     python3 -c "
@@ -277,7 +278,7 @@ print(json.dumps({'found':True,'x':x,'y':y,'width':int(d.get('width',0)),'height
     TEXT="$1"
     PRED="label CONTAINS[c] '$(echo "$TEXT" | sed "s/'/\\\\'/g")' OR name CONTAINS[c] '$(echo "$TEXT" | sed "s/'/\\\\'/g")'"
     R=$(appium_post "$SID" "element" "{\"using\":\"-ios predicate string\",\"value\":\"$PRED\"}")
-    EID=$(python3 -c "import json,sys; d=json.loads('$R'); v=d.get('value',{}); print(v.get('ELEMENT',v.get('element-6066-11e4-a52e-4f735466cecf','')))" 2>/dev/null)
+    EID=$(echo "$R" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('ELEMENT',v.get('element-6066-11e4-a52e-4f735466cecf','')))" 2>/dev/null)
     if [ -z "$EID" ]; then echo '{"success":false,"error":"element not found"}'; exit 0; fi
     appium_post "$SID" "element/$EID/click" '{}' >/dev/null
     echo '{"success":true}';;
@@ -390,7 +391,7 @@ print('NOT_FOUND')
     DEADLINE=$(python3 -c "import time; print(int(time.time()*1000) + $TIMEOUT)")
     while [ "$(python3 -c "import time; print(int(time.time()*1000))")" -lt "$DEADLINE" ]; do
       R=$(appium_post "$SID" "element" "{\"using\":\"-ios predicate string\",\"value\":\"$PRED\"}" 2>/dev/null)
-      EID=$(python3 -c "import json,sys; d=json.loads('$R'); v=d.get('value',{}); print(v.get('ELEMENT',v.get('element-6066-11e4-a52e-4f735466cecf','')))" 2>/dev/null)
+      EID=$(echo "$R" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('ELEMENT',v.get('element-6066-11e4-a52e-4f735466cecf','')))" 2>/dev/null)
       if [ -n "$EID" ]; then
         RR=$(appium_get "$SID" "element/$EID/rect")
         python3 -c "
@@ -412,7 +413,7 @@ print(json.dumps({'success':True,'x':x,'y':y}))
     DEADLINE=$(python3 -c "import time; print(int(time.time()*1000) + $TIMEOUT)")
     while [ "$(python3 -c "import time; print(int(time.time()*1000))")" -lt "$DEADLINE" ]; do
       R=$(appium_post "$SID" "element" "{\"using\":\"-ios predicate string\",\"value\":\"$PRED\"}" 2>/dev/null)
-      EID=$(python3 -c "import json,sys; d=json.loads('$R'); v=d.get('value',{}); print(v.get('ELEMENT',''))" 2>/dev/null)
+      EID=$(echo "$R" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('ELEMENT',''))" 2>/dev/null)
       [ -z "$EID" ] && { echo '{"success":true}'; exit 0; }
       sleep 0.3
     done
@@ -422,7 +423,7 @@ print(json.dumps({'success':True,'x':x,'y':y}))
     TEXT="$1"; DIR="${2:-down}"
     for _ in $(seq 1 10); do
       R=$(appium_post "$SID" "element" "{\"using\":\"-ios predicate string\",\"value\":\"label CONTAINS[c] '$TEXT'\"}" 2>/dev/null)
-      EID=$(python3 -c "import json,sys; d=json.loads('$R'); v=d.get('value',{}); print(v.get('ELEMENT',''))" 2>/dev/null)
+      EID=$(echo "$R" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('ELEMENT',''))" 2>/dev/null)
       if [ -n "$EID" ]; then
         RR=$(appium_get "$SID" "element/$EID/rect")
         python3 -c "
@@ -443,12 +444,12 @@ print(json.dumps({'success':True,'x':x,'y':y}))
 
   # ── Device info ───────────────────────────────────────────────────────────
   screen_size)
-    R=$(appium_get "$SID" "window/size")
-    python3 -c "import json,sys; d=json.loads('$R').get('value',{}); print(json.dumps({'width':int(d.get('width',0)),'height':int(d.get('height',0)),'success':True}))" 2>/dev/null;;
+    R=$(appium_get "$SID" "window/rect")
+    echo "$R" | python3 -c "import json,sys; d=json.load(sys.stdin).get('value',{}); print(json.dumps({'width':int(d.get('width',0)),'height':int(d.get('height',0)),'success':True}))" 2>/dev/null;;
 
   battery)
     R=$(appium_execute "$SID" "mobile: batteryInfo" "[]")
-    python3 -c "import json,sys; d=json.loads('$R').get('value',{}); print(json.dumps({'level':d.get('level',-1),'state':d.get('state',0)}))" 2>/dev/null;;
+    echo "$R" | python3 -c "import json,sys; d=json.load(sys.stdin).get('value',{}); print(json.dumps({'level':d.get('level',-1),'state':d.get('state',0)}))" 2>/dev/null;;
 
   sleep)
     MS="${1:-1000}"
