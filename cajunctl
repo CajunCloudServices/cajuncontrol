@@ -211,6 +211,75 @@ for rt,devs in d.get('devices',{}).items():
     exit 0;;
   version) echo "cajunctl 2.0 (direct-appium)"; exit 0;;
   help|--help|-h) usage;;
+  guide)
+    cat << 'GUIDE'
+# cajunctl — iOS Device Control CLI
+
+## Installation
+curl -fsSL https://get.cajuncloudservices.com/cajuncontrol/install-macos.sh | bash
+
+## First-time real device setup (once per device)
+cajunctl install-wda
+
+## Target a specific device
+export CAJUN_DEVICE=<udid>   # or pass CAJUN_DEVICE=<udid> before each command
+cajunctl devices             # list all devices with UDIDs
+
+## Taking screenshots
+cajunctl screenshot /tmp/screen.png    # saves PNG to path
+cajunctl screenshot                    # saves to /tmp/cajun_screenshot.png
+cajunctl ocr                           # OCR the screen → JSON [{text,x,y,width,height,confidence}]
+
+## Tapping
+cajunctl tap 195 422                   # tap at x,y coordinates
+cajunctl tap_element "Settings"        # find element by text and tap it
+cajunctl tap_text "Submit"             # OCR-based tap (slower, works on any text)
+cajunctl double_tap 195 422
+cajunctl long_press 195 422 1000       # 1000ms hold
+
+## Swiping / scrolling
+cajunctl swipe 195 600 195 200 300     # from(x,y) to(x,y) duration_ms
+cajunctl scroll down                   # scroll direction: up|down|left|right
+cajunctl scroll_to "Row 15" down       # scroll until text is visible
+
+## Typing
+cajunctl type "hello world"
+
+## Navigation
+cajunctl home                          # press home button
+cajunctl press_key volumeup            # home|volumeup|volumedown|power
+cajunctl orientation landscape         # portrait|landscape
+cajunctl open_url "https://example.com"
+cajunctl shake
+
+## Apps
+cajunctl launch com.example.MyApp
+cajunctl kill   com.example.MyApp
+cajunctl install /path/to/App.app      # no path = newest DerivedData build
+cajunctl uninstall com.example.MyApp
+
+## Waiting / assertions
+cajunctl assert_exists "Login" 5000    # wait up to 5000ms for text to appear
+cajunctl assert_gone "Loading" 3000    # wait for text to disappear
+cajunctl find "Submit"                 # returns {x,y} if found, error if not
+
+## Device info
+cajunctl battery                       # {"level": 0.85, "state": 2}
+cajunctl screen_size                   # {"width": 402, "height": 874}
+cajunctl device                        # current device UDID + type
+cajunctl devices                       # all devices
+
+## Session management
+cajunctl reconnect                     # force new session (if stale)
+cajunctl status                        # Appium server status
+
+## If things break
+cajunctl reconnect                     # 99% of issues fixed by this
+# If WDA won't start on real device: cajunctl install-wda
+
+GUIDE
+    exit 0;;
+
 esac
 
 # Resolve device
