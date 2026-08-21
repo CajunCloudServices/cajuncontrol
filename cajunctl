@@ -324,8 +324,12 @@ case "$CMD" in
   screenshot)
     FILE="${1:-/tmp/cajun_screenshot.png}"
     R=$(appium_get "$SID" "screenshot")
-    B64=$(python3 -c "import json,sys; print(json.loads('$R').get('value',''))" 2>/dev/null)
-    python3 -c "import base64; open('$FILE','wb').write(base64.b64decode('$B64'))"
+    echo "$R" | python3 -c "
+import json,sys,base64
+d=json.load(sys.stdin)
+b64=d.get('value','')
+open('$FILE','wb').write(base64.b64decode(b64))
+" 2>/dev/null
     echo "$FILE";;
 
   ocr)
