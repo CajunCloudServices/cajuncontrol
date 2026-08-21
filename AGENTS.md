@@ -1,55 +1,88 @@
-# CajunControl — iOS Device Automation CLI
+# cajunctl — iOS Device Control CLI
 
-cajunctl is a standalone CLI for controlling iOS devices. No GUI, no app.
+**No GUI. No app. Pure CLI.** Controls real iPhones and iOS simulators via Appium.
 
-## Setup
+## Install
 
 ```bash
-# Install everything
 curl -fsSL https://get.cajuncloudservices.com/cajuncontrol/install-macos.sh | bash
-
-# First time with real iPhone (builds + installs WDA once)
-cajunctl install-wda
 ```
 
-## Usage
+## First-time real device setup
 
 ```bash
-CAJUN_DEVICE=<udid> cajunctl <command>
-# Default: first real device, then first booted simulator
+cajunctl install-wda   # builds + installs WDA on the device (~3 min, once per device)
 ```
 
-## Commands
+## Quick start
+
+```bash
+cajunctl guide          # full command reference
+cajunctl devices        # list all devices with UDIDs
+cajunctl screenshot     # take a screenshot → /tmp/cajun_screenshot.png
+cajunctl ocr            # OCR current screen → JSON [{text,x,y,width,height}]
+```
+
+Target a specific device:
+```bash
+export CAJUN_DEVICE=00008130-000C58820232001C
+cajunctl screenshot /tmp/screen.png
+```
+
+## All commands
 
 ```
-screenshot [file]     Take screenshot
-ocr                   OCR current screen → JSON [{text,x,y,width,height}]
-ui_tree               Accessibility tree XML
-tap x y               Tap at coordinates
-tap_element text      Find element by text and tap
-tap_text text         OCR-based tap
-swipe fx fy tx ty [ms]
-scroll up|down|left|right
-long_press x y [ms]
-double_tap x y
-type text             Type text into focused field
-home                  Press home button
+screenshot [file]           Take screenshot (PNG)
+ocr                         OCR screen → JSON array
+ui_tree                     Accessibility tree XML
+tap x y                     Tap at coordinates
+tap_element "text"          Find by label and tap
+tap_text "text"             OCR-based tap
+swipe fx fy tx ty [ms]      Swipe gesture
+scroll up|down|left|right   Scroll
+long_press x y [ms]         Long press
+double_tap x y              Double tap
+type "text"                 Type text
+home                        Home button
 press_key home|volumeup|volumedown|power
-launch bundle_id      Launch app
-kill bundle_id        Kill app
-assert_exists text [ms]   Wait for element
-assert_gone text [ms]
-scroll_to text [direction]
-find text             Find element coords
-battery               Battery level + state
-screen_size           Screen dimensions
-install [app.app]     Install .app
-devices               List all devices
-reconnect             Create fresh session
-install-wda           Build + install WebDriverAgent (real devices, once)
+launch com.example.App      Launch app by bundle ID
+kill com.example.App        Kill app
+install [/path/to.app]      Install app (no path = newest DerivedData build)
+uninstall com.example.App   Uninstall app
+assert_exists "text" [ms]   Wait for text on screen (default 5000ms)
+assert_gone "text" [ms]     Wait for text to disappear
+find "text"                 Return {x,y} of element
+scroll_to "text" [dir]      Scroll until text visible
+battery                     {"level":0.85,"state":2}
+screen_size                 {"width":402,"height":874}
+device                      Current device UDID + type
+devices                     All simulators + real devices
+reconnect                   Force new session
+install-wda                 Build + install WebDriverAgent
+guide                       This reference
 ```
 
-## Session management
+## Troubleshooting
 
-Sessions persist in `~/.cajuncontrol/session_<udid>.json` and reuse automatically.
-Appium starts automatically on port 4723 if not running.
+**"Failed to create session"** or **"Session error: port 8100 occupied"**:
+```bash
+cajunctl reconnect   # clears port conflicts automatically
+```
+
+**Real device: first connect takes 60-90 seconds** — WDA boots via xcodebuild. Wait for it.
+
+**WDA won't start after reconnect**:
+```bash
+cajunctl install-wda   # rebuilds WDA (~3 min)
+```
+
+## Session persistence
+
+Sessions are cached in `~/.cajuncontrol/session_<udid>.json` and reused across invocations.
+Appium starts automatically on port 4723.
+
+## Verified working on
+
+- iOS 26.6 real device (iPhone 15 Pro)
+- iOS simulators (iPhone 17 Pro)
+- macOS 26 Tahoe
