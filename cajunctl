@@ -274,8 +274,10 @@ cajunctl reconnect                     # force new session (if stale)
 cajunctl status                        # Appium server status
 
 ## If things break
-cajunctl reconnect                     # 99% of issues fixed by this
-# If WDA won't start on real device: cajunctl install-wda
+cajunctl reconnect      # fixes 99% of issues — WAIT UP TO 2 MINUTES for real devices
+                        # WDA boots via xcodebuild, which takes 60-90s the first time
+                        # Do NOT give up after 10s — it's working, just slow
+# If reconnect still fails after 2 min: cajunctl install-wda (rebuilds WDA, ~3min)
 
 GUIDE
     exit 0;;
