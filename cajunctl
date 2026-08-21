@@ -124,12 +124,12 @@ create_session() {
       sleep 1
     fi
     # Detect: device in unavailable/available-paired state (xcodebuild exit 65/75)
-    if echo "$err" | grep -qiE 'unavailable|not connected|device.*not found|failed to get|exit.*65|exit.*75'; then
+    if echo "$err" | grep -qiE 'unavailable|not connected|device.*not found|failed to get|exit.*65|exit.*75|CoreDevice.*1011'; then
       echo "" >&2
-      echo "⚠️  Device is in unavailable state (tunnelState degraded)." >&2
-      echo "   Fix requires physical replug + daemon restart:" >&2
-      echo "   sudo killall -9 remoted remotepairingd CoreDeviceService usbmuxd" >&2
-      echo "   Then unplug + replug the phone." >&2
+      echo "⚠️  Device in unavailable state (CoreDevice tunnel degraded)." >&2
+      echo "   Auto-attempting fix: pkill -9 remoted (no sudo needed)..." >&2
+      pkill -9 remoted 2>/dev/null && echo "   remoted restarted — retry in 10s" >&2 || \
+        echo "   remoted not running as user; try: sudo killall -9 remoted remotepairingd CoreDeviceService usbmuxd" >&2
     fi
   fi
   echo "$sid"
