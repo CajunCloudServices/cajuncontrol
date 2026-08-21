@@ -294,10 +294,24 @@ cajunctl reconnect                     # force new session (if stale)
 cajunctl status                        # Appium server status
 
 ## If things break
-cajunctl reconnect      # fixes 99% of issues — WAIT UP TO 2 MINUTES for real devices
-                        # WDA boots via xcodebuild, which takes 60-90s the first time
-                        # Do NOT give up after 10s — it's working, just slow
-# If reconnect still fails after 2 min: cajunctl install-wda (rebuilds WDA, ~3min)
+
+### Step 1 — stale session / port conflict
+cajunctl reconnect      # auto-clears port 8100, creates fresh session
+                        # WAIT UP TO 2 MINUTES for real devices (WDA boots via xcodebuild)
+
+### Step 2 — CoreDevice 1011 / tunnelState unavailable
+# Symptom: "Session error: CoreDeviceError 1011" or device shows "available (paired)" not "connected"
+# cajunctl auto-tries this, but you can also run manually:
+pkill -9 remoted        # no sudo needed — resets CoreDevice tunnel
+# wait 10s, then: cajunctl reconnect
+
+### Step 3 — WDA won't start after reconnect
+cajunctl install-wda    # rebuilds + reinstalls WDA (~3 min)
+
+### Step 4 — device still unavailable after all above (rare)
+# Requires user action — plug phone in FIRST, then:
+sudo killall -9 remoted remotepairingd CoreDeviceService usbmuxd
+# Tap "Trust" on phone when prompted, then: cajunctl reconnect
 
 GUIDE
     exit 0;;
