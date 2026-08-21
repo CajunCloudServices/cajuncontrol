@@ -79,6 +79,17 @@ If reconnect still fails, check the actual error — cajunctl prints it now.
 ### Real device first connect is slow (60-90s)
 Normal. xcodebuild boots WDA. Don't give up — wait for it.
 
+
+### Device in unavailable state (xcodebuild exits 65 / session never creates)
+cajunctl will detect this and print the fix. You cannot run it — tell the user:
+```
+The device needs a daemon restart. Ask user to run:
+sudo killall -9 remoted remotepairingd CoreDeviceService usbmuxd
+Then unplug and replug the phone.
+Then: cajunctl install-wda && cajunctl screenshot
+```
+Signs: repeated "xcodebuild exited with code 65", device shows "available (paired)" not "connected".
+
 ### Complete reset from scratch
 ```bash
 cajunctl install-wda          # rebuild + reinstall WDA

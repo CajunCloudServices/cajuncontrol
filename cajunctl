@@ -80,7 +80,7 @@ sys.exit(1)
 
 # ── Session management ───────────────────────────────────────────────────────
 
-session_file() { echo "$SESSION_DIR/session_${1}.json"; }
+session_file() { local h; h=$(echo -n "$1" | md5 2>/dev/null || echo -n "$1" | md5sum 2>/dev/null | cut -c1-16); echo "$SESSION_DIR/session_${h}.json"; }
 
 load_session() {
   local f; f=$(session_file "$1")
@@ -117,11 +117,19 @@ create_session() {
   if [ -z "$sid" ]; then
     err=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('message','unknown error')[:200])" 2>/dev/null || echo "no response from Appium")
     echo "Session error: $err" >&2
-    # Auto-fix common port conflict
+    # Auto-fix: port 8100 conflict
     if echo "$err" | grep -q '8100'; then
       echo "Clearing port 8100..." >&2
       lsof -ti:8100 | xargs kill -9 2>/dev/null || true
       sleep 1
+    fi
+    # Detect: device in unavailable/available-paired state (xcodebuild exit 65/75)
+    if echo "$err" | grep -qiE 'unavailable|not connected|device.*not found|failed to get|exit.*65|exit.*75'; then
+      echo "" >&2
+      echo "⚠️  Device is in unavailable state (tunnelState degraded)." >&2
+      echo "   Fix requires physical replug + daemon restart:" >&2
+      echo "   sudo killall -9 remoted remotepairingd CoreDeviceService usbmuxd" >&2
+      echo "   Then unplug + replug the phone." >&2
     fi
   fi
   echo "$sid"
@@ -580,7 +588,7 @@ print(json.dumps({'success':True,'x':x,'y':y}))
         -configuration Debug -derivedDataPath "$WDA/build" \
         DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
         GCC_TREAT_WARNINGS_AS_ERRORS=0 COMPILER_INDEX_STORE_ENABLE=NO \
-        build 2>&1 | grep -E 'error:|BUILD SUCCEEDED|BUILD FAILED' | grep -v '^note:' || true
+        build 2>&1 | grep -E 'error:|BUILD SUCCEEDED|BUILD FAILED|xcodebuild.*exit' | grep -v '^note:' || true
     fi
     [ ! -d "$PREBUILT" ] && { echo "Build failed" >&2; exit 1; }
     echo "Installing WDA..." >&2
