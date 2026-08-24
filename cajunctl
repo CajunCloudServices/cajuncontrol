@@ -323,6 +323,22 @@ cajunctl install-wda    # rebuilds + reinstalls WDA (~3 min)
 sudo killall -9 remoted remotepairingd CoreDeviceService usbmuxd
 # Tap "Trust" on phone when prompted, then: cajunctl reconnect
 
+## If Appium is alive but sessions return "no response" (wedged)
+# Symptom: cajunctl status says ready:true but every command hangs or errors immediately
+# cajunctl now auto-detects and restarts Appium in this case, but to do it manually:
+pkill -9 -f appium
+pkill -9 -f WebDriverAgent
+lsof -ti:8100 | xargs kill -9 2>/dev/null || true    # clear WDA port
+lsof -ti:4723 | xargs kill -9 2>/dev/null || true    # clear Appium port
+rm -f ~/.cajuncontrol/*.json                           # clear stale sessions
+# Then retry — cajunctl will auto-restart Appium on next command
+
+## Real device team ID
+# The default team ID (JC8F4BYH2N) is used for WDA signing on real devices.
+# Override with: export CAJUN_TEAM_ID=<your-10-char-team-id>
+# Find your team ID: security find-identity -v -p codesigning | grep "Apple Dev"
+# Then run cajunctl install-wda to rebuild WDA with the new cert.
+
 GUIDE
     exit 0;;
 
