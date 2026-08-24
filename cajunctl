@@ -117,6 +117,16 @@ create_session() {
   if [ -z "$sid" ]; then
     err=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); v=d.get('value',{}); print(v.get('message','unknown error')[:200])" 2>/dev/null || echo "no response from Appium")
     echo "Session error: $err" >&2
+    # Auto-fix: wedged Appium (no response at all — process alive but not processing)
+    if [ "$err" = "no response from Appium" ] || echo "$err" | grep -qi "no response\|timed out\|ECONNRESET"; then
+      echo "⚠️  Appium is wedged (alive but not responding). Restarting..." >&2
+      pkill -9 -f "appium" 2>/dev/null; pkill -9 -f "WebDriverAgent" 2>/dev/null
+      lsof -ti:8100 | xargs kill -9 2>/dev/null || true; lsof -ti:4723 | xargs kill -9 2>/dev/null || true
+      rm -f "$SESSION_DIR"/*.json 2>/dev/null
+      sleep 2
+      ensure_appium
+      echo "   Appium restarted — retrying session..." >&2
+    fi
     # Auto-fix: port 8100 conflict
     if echo "$err" | grep -q '8100'; then
       echo "Clearing port 8100..." >&2
